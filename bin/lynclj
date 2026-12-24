@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# Lyn Clojure's command. It needs Java 17 or newer; Clojure's three jars are those that `make` fetched, or LYNCLJ_JARS.
+set -eu
+SELF="$0"
+while [ -h "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname -- "$SELF")/$LINK" ;; esac
+done
+HOME_DIR="$(CDPATH= cd -- "$(dirname -- "$SELF")/.." && pwd)"
+if [ ! -f "$HOME_DIR/build/lynclj.jar" ]; then
+  echo "Lyn Clojure isn't built yet: run make in $HOME_DIR" >&2
+  exit 1
+fi
+if [ -n "${LYNCLJ_JARS:-}" ]; then
+  JARS=""
+  for J in "$LYNCLJ_JARS"/*.jar; do JARS="$JARS:$J"; done
+else
+  JARS=":$(cat "$HOME_DIR/build/clojure-jars")"
+fi
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then JAVA="$JAVA_HOME/bin/java"; else JAVA=java; fi
+# The app's own libraries: jars in its lib folder, and LYNCLJ_CLASSPATH
+APP=.
+for A in "$@"; do if [ -f "$A/lyn.json" ]; then APP="$A"; break; fi; done
+LIBS=""
+for J in "$APP"/lib/*.jar; do [ -f "$J" ] && LIBS="$LIBS:$J"; done
+exec "$JAVA" ${LYNCLJ_JAVA_OPTS:--Xmx768m} -XX:+UseSerialGC -XX:TieredStopAtLevel=4 -Xshare:auto -Dlynclj.home="$HOME_DIR" \
+  -cp "$HOME_DIR/build/lynclj.jar$JARS$LIBS${LYNCLJ_CLASSPATH:+:$LYNCLJ_CLASSPATH}" dev.lyn.clojure.Main "$@"
