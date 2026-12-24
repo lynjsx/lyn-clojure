@@ -1,0 +1,9 @@
+(ns ui.design.avatar)
+
+(defn ^:shared initials
+  "AL for Ada Lovelace."
+  [name]
+  (apply str (map first (str/split name #" "))))
+
+(defcomponent Avatar [person]
+  <span class="avatar" title={(or (:name person) "Nobody")}>{(if person (initials (:name person)) "?")}</span>)

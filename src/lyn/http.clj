@@ -11,3 +11,5 @@
 (defn text-response ([s] (text-response s 200)) ([s status] (LynResponse/text (str s) (int status))))
 (defn html-response [markup] (LynResponse/html (.html (dev.lyn.clojure.Scope/shown markup))))
 (defn redirect ([location] (redirect location 302)) ([location status] (LynResponse/redirectLocal location (int status))))
+(defn use! "Runs f around each request, in app/setup.clj: (http/use! app (fn [request next] ... (next)))." [^dev.lyn.http.LynApp app f]
+  (.use app (reify dev.lyn.http.LynApp$Middleware (apply [_ request next] (f request (fn ([] (.apply next request)) ([r] (.apply next r))))))) nil)

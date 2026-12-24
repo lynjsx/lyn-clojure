@@ -84,6 +84,11 @@ public final class Page {
      * {@code redirect_hosts}; anything else (another site, "//host", "/\\host", javascript:) is sent to "/" instead,
      * so a user-supplied target can't be an open redirect. Use {@link #redirectExternal} to leave the site.
      */
+    /** Ends the drawing of a page that sends its visitor elsewhere: Clojure has no early return. */
+    public static final class Leaving extends RuntimeException {
+        public Leaving() { super("(page/redirect! ...) belongs in a component: a handler uses (browser/navigate ...), an endpoint (http/redirect ...)", null, false, false); }
+    }
+
     public static String redirect(String url) { return redirect(url, 302); }
 
     public static String redirect(String url, int code) {

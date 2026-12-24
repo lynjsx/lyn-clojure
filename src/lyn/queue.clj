@@ -13,3 +13,6 @@
 (defn progress! "In a job: how far it is, in percent." ([percent] (progress! percent nil)) ([percent message] (when *job* (.progress ^LynQueue$JobContext *job* (int percent) message)) nil))
 (defn progress "What a job says about itself." [id] (Wire/own (LynQueue/progress id)))
 (defn work! "Runs all jobs that are due, here and now." [] (Wire/own (LynQueue/workAll)))
+(defn work-next! "Runs the next job that is due, here and now." [] (Wire/own (LynQueue/workNext)))
+(defn stats "How many jobs wait, run, are done and have failed." [] (Wire/own (LynQueue/stats)))
+(defn failed "The jobs that have failed for good." [] (Wire/own (LynQueue/failedJobs)))

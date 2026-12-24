@@ -1,0 +1,10 @@
+(ns ui.board.team)
+
+(def team
+  [{:id 1 :name "Ada Lovelace"} {:id 2 :name "Grace Hopper"} {:id 3 :name "Alan Turing"} {:id 4 :name "Katherine Johnson"}])
+
+(def sprint
+  [{:id 1 :title "Sign-up form" :points 3 :owner 1 :notes "Email and password; send the welcome mail." :steps ["Markup" "Validation" "Welcome mail"]}
+   {:id 2 :title "Invoice export" :points 8 :owner 2 :notes "CSV first; PDF can wait." :steps ["Query" "CSV writer" "Download button" "Tests"]}
+   {:id 3 :title "Fix the date picker" :points 1 :owner 3 :done true :notes "It opened on the wrong month in January."}
+   {:id 4 :title "Dark mode" :points 5 :owner 4 :notes "Follow the system setting." :steps ["Colors" "Toggle"]}])

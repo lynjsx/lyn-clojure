@@ -28,3 +28,9 @@
 (defn accounts! "The table of accounts, and where a guest is sent to sign in: (auth/accounts! {:table :users :sign-in \"/login\"})." [{:keys [table id password sign-in]}]
   (when table (LynAuth/setTableConfig (str (symbol table)) (if id (str (symbol id)) "id") (if password (str (symbol password)) "password")))
   (when sign-in (LynAuth/setLoginRedirect sign-in)) nil)
+(defn sessions! "Reads the session cookie of each request, in app/setup.clj: (auth/sessions! app)." [^dev.lyn.http.LynApp app] (.use app (dev.lyn.http.LynApp/sessionMiddleware nil)) nil)
+(defn login "Treats an account as the visitor of this request only, without a cookie." [account] (LynAuth/login (LynAuth/stripPassword (Wire/plain account))) nil)
+(defn permission! "Names a permission for Lyn Admin and `lynclj list`: (auth/permission! :orders.refund \"Refund orders\")." ([key label] (permission! key label nil))
+  ([key label group] (let [k (str (symbol key))] (dev.lyn.Permissions/define k label (or group (first (.split k "\\."))) ""))))
+(defn permissions-of! "Says which permissions somebody has, in app/setup.clj: (auth/permissions-of! (fn [user] (roles (:role user))))." [f]
+  (dev.lyn.Permissions/resolveUsing (reify java.util.function.Function (apply [_ u] (java.util.ArrayList. ^java.util.Collection (mapv #(str (symbol %)) (when u (f (Wire/own u)))))))) nil)

@@ -1,0 +1,4 @@
+(ns ui.design.pill)
+
+(defcomponent Pill [{:keys [text tone] :or {tone "plain"}}]
+  <span class={["pill" tone]}>{text}</span>)

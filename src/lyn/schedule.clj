@@ -7,3 +7,5 @@
 (defn every-five-minutes! [name f] (LynSchedule/everyFiveMinutes (str (symbol name)) ^Runnable f))
 (defn hourly! "At this minute of each hour." [name minute f] (LynSchedule/hourly (str (symbol name)) (int minute) ^Runnable f))
 (defn daily! "Each day at a time: (schedule/daily! :report \"07:30\" (fn [] ...))." [name time f] (LynSchedule/dailyAt (str (symbol name)) time ^Runnable f))
+(defn weekly! "Each week: (schedule/weekly! :tidy 0 \"04:10\" (fn [] ...)); 0 is Sunday." [name day time f] (LynSchedule/weekly (str (symbol name)) (int day) time ^Runnable f))
+(defn tasks "What is named: [{:name :line}]." [] (mapv (fn [^dev.lyn.schedule.LynSchedule$Task t] {:name (.name t) :line (.expression t)}) (LynSchedule/tasks)))

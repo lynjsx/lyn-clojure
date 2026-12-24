@@ -1,0 +1,12 @@
+(ns ui.lib.catalog)
+
+(def catalog
+  [{:sku "green-tea" :name "Green tea" :price 450 :about "Sencha from Shizuoka."}
+   {:sku "black-tea" :name "Black tea" :price 390 :about "Assam, strong and malty."}
+   {:sku "mug" :name "Mug" :price 1200 :about "Stoneware, 350 ml."}
+   {:sku "teapot" :name "Teapot" :price 3400 :about "Cast iron, 0.8 l."}])
+
+(defn ^:shared money
+  "1234567 cents as $12,345.67. The browser runs it too, so that a price can follow the quantity."
+  [cents]
+  (str "$" (format "%,d.%02d" (quot cents 100) (rem cents 100))))

@@ -1,0 +1,5 @@
+(ns ui.pages.index
+  (:require [ui.board.team :refer [sprint team]]))
+
+(defcomponent Index []
+  <Board initial={sprint} team={team} />)

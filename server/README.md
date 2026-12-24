@@ -26,7 +26,7 @@ disagree. Then run `make test`, and write the new tag here.
 | --- | --- |
 | `compiler/Analyzer`, `JsEmitter`, `FileCompiler`, `JsxAst` | Only the descriptions of a compiled file are left, serializable for a built app |
 | `LynProject` | Compiles with `HostCompiler`; functions are found by namespace and name and called through one method; migrations are files; two pages or endpoints at one address are an error; can be written into a built app and read from it; `.lynclj`, `.lclj`, `.clj` |
-| `runtime/Page` | The title of a page wins over the one of its layout |
+| `runtime/Page` | The title of a page wins over the one of its layout; `Page.Leaving` ends the drawing of a page that redirects |
 | `runtime/ServerRegistry` | Arguments and answers go through `HostValues`, and so do the types of parameters |
 | `runtime/BrowserRuntime` | The runtime comes from `runtime/dist`, with `clojure.js` |
 | `runtime/LynNode`, `LynBase`, `SelectOptions`, `LynSourceMap`, `json/LynJson` | Open for the Clojure side; Clojure's own kinds of values; keywords as keys |

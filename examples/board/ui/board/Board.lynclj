@@ -1,0 +1,86 @@
+(ns ui.board.board)
+
+(defcomponent Checklist [task ticks on-tick]
+  (let [steps (:steps task)
+        done (count (filter #(ticks [(:id task) %]) (range (count steps))))]
+    <div class="checklist">
+      <span class={["progress" (when (= done (count steps)) "all")]}>{done}/{(count steps)}</span>
+      {(for [[i step] (map-indexed vector steps) :let [tick [(:id task) i]]]
+         <label key={i} class={{:ticked (ticks tick)}}>
+           <input type="checkbox" checked={(contains? ticks tick)} on-change={(on-tick tick)} />
+           {step}
+         </label>)}
+    </div>))
+
+(defn ^:shared toggle
+  "A set with x when it had none, and without it when it had."
+  [xs x]
+  (if (xs x) (disj xs x) (conj xs x)))
+
+;; A whole board that lives in the browser: nothing here asks the server after the page is there.
+(defcomponent Board [initial team]
+  (let [tasks (state initial)
+        sort-by-what (state :added)
+        hide-done (state false)
+        draft (state "")
+        open (state #{})
+        ticks (state #{})
+        by-id (into {} (map (fn [p] [(:id p) p]) team))
+        seen (remove #(and hide-done (:done %)) tasks)
+        shown (case sort-by-what
+                :points (sort-by :points > seen)
+                :title (sort-by (comp str/lower-case :title) seen)
+                (sort-by :id seen))
+        left (remove :done tasks)
+        change (fn [id f] (set! tasks (mapv #(if (= id (:id %)) (f %) %) tasks)))
+        add (fn []
+              (let [title (str/trim draft)]
+                (when (not= "" title)
+                  (let [id (inc (reduce max 0 (map :id tasks)))]
+                    (set! tasks (conj tasks {:id id :title title :points 2 :owner (inc (mod id (count team))) :steps ["Plan" "Build" "Review"]}))
+                    (set! draft "")))))]
+    <section class="board">
+      <header>
+        <h1>Sprint board</h1>
+        <Pill text={(str (count left) " open")} />
+        <Pill text={(str (reduce + (map :points left)) " pts left")} tone="big" />
+      </header>
+
+      <div class="toolbar">
+        <span>Sort:</span>
+        {(for [[by label] [[:added "Added"] [:points "Points"] [:title "Title"]]]
+           <button key={by} class={{:on (= by sort-by-what)}} on-click={(set! sort-by-what by)}>{label}</button>)}
+        <label>
+          <input type="checkbox" checked={hide-done} on-change={(set! hide-done (not hide-done))} />
+          {" "}Hide done
+        </label>
+      </div>
+
+      <ul class="tasks">
+        {(for [{:keys [id title points owner done notes steps] :as task} shown]
+           <li key={id} class={["card" (when done "done")]}>
+             <div class="row">
+               <input type="checkbox" checked={(boolean done)} aria-label="Done" on-change={(change id #(update % :done not))} />
+               <button class="title" on-click={(set! open (toggle open id))}>{(if (open id) "▾ " "▸ ")}{title}</button>
+               <Pill text={(if (= 1 points) "1 pt" (str points " pts"))} tone={(if (>= points 5) "big" "plain")} />
+               <button class="avatar-button" title="Reassign" on-click={(change id #(assoc % :owner (inc (mod owner (count team)))))}>
+                 <Avatar person={(by-id owner)} />
+               </button>
+               <button class="remove" title="Remove" on-click={(set! tasks (filterv #(not= id (:id %)) tasks))}>×</button>
+             </div>
+             {(when (seq steps) <Checklist task={task} ticks={ticks} on-tick={(fn [tick] (set! ticks (toggle ticks tick)))} />)}
+             {(when (open id)
+                <div class="details">
+                  <p>{(or notes "No notes.")}</p>
+                  <p class="owner">Owner: {(:name (by-id owner) "Nobody")} (click the initials to reassign)</p>
+                </div>)}
+           </li>)}
+      </ul>
+
+      {(when (empty? shown) <p class="empty">{(if hide-done "Everything is done." "No tasks yet.")}</p>)}
+
+      <form class="add" on-submit={(add)}>
+        <input placeholder="New task" aria-label="New task" value={draft} on-input={(set! draft (:value event))} />
+        <button disabled={(str/blank? draft)}>Add</button>
+      </form>
+    </section>))

@@ -115,4 +115,13 @@ public final class Scope {
 
     static boolean isMap(Object v) { return v instanceof IPersistentMap; }
     static boolean isFn(Object v) { return v instanceof AFn; }
+
+    private static final class Rules extends dev.lyn.runtime.LynBase {
+        static Map<String, Object> check(Map<String, Object> values, Map<String, String> rules) { return validate(values, rules); }
+    }
+    /** What (validate values rules) does; the rules are the server part's. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> check(Object values, Object rules) {
+        return Rules.check((Map<String, Object>) values, (Map<String, String>) rules);
+    }
 }

@@ -48,3 +48,9 @@
   "Ends the request with a status and a message that the visitor may read: (fail! 404 \"No such order\")."
   ([message] (fail! 400 message))
   ([status message] (throw (dev.lyn.LynErrors$HttpError. (str message) (int status)))))
+
+(defn validate
+  "The values when they keep to the rules, and otherwise the end of the request with a message for each field:
+  (validate {:email email} {:email \"required|email|max:200\"}). In a handler (:errors (ex-data e)) has the messages."
+  [values rules]
+  (Wire/own (Scope/check (Wire/plain values) (Wire/plain rules))))

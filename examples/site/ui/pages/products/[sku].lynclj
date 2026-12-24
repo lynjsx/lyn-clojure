@@ -1,0 +1,27 @@
+(ns ui.pages.products.by-sku
+  (:require [ui.lib.catalog :refer [catalog money]]))
+
+(defn- product-at
+  "The product at an address. An address that has moved sends the visitor on, and one that never was is a 404."
+  [sku]
+  (when (= sku "tea") (page/redirect! "/products/green-tea"))
+  (or (first (filter #(= sku (:sku %)) catalog)) (fail! 404 "No such product")))
+
+(defcomponent ProductPage [sku]
+  (let [{:keys [name about price]} (product-at sku)
+        quantity (state 1)
+        cart (context :cart {})]
+    (page/title! name)
+    <article>
+      <h1>{name}</h1>
+      <p>{about}</p>
+      <p>
+        <button on-click={(when (> quantity 1) (set! quantity (dec quantity)))}>-</button>
+        {" "}<b>{quantity}</b>{" "}
+        <button on-click={(set! quantity (inc quantity))}>+</button>
+        {" "}{(money price)} each{(when (> quantity 1) (str ", " (money (* price quantity)) " together"))}
+        {" "}<button class="add" on-click={(set! cart (update cart sku (fnil + 0) quantity))}>Add to cart</button>
+      </p>
+      {(when (cart sku) <p class="in-cart">{(cart sku)} in your cart</p>)}
+      <p><a href="/products">Back to products</a></p>
+    </article>))

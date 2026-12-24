@@ -1,0 +1,18 @@
+(ns ui.pages.layout)
+
+(defcomponent Layout [children]
+  (page/title! "Tea shop")
+  (page/head! <link rel="stylesheet" href="/site.css" />)
+  (let [dark (state false)
+        cart (context :cart {})]
+    <div class={["site" (when dark "dark")]}>
+      <nav>
+        <a href="/">Home</a>
+        <a href="/products">Products</a>
+        <a href="/about">About</a>
+        <span class="spacer"></span>
+        <span class="cart">Cart: {(reduce + (vals cart))}</span>
+        <button on-click={(set! dark (not dark))}>{(if dark "Light" "Dark")}</button>
+      </nav>
+      <main>{children}</main>
+    </div>))

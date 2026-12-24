@@ -1151,7 +1151,7 @@ public final class LynProject {
             Page.reset(config.title, path, query, params);
             ZIndex.reset();
 
-            String html = ComponentContext.withContext(ctx, () -> {
+            String html = ComponentContext.withContext(ctx, () -> { try {
                 Map<String, Object> props = new LinkedHashMap<String, Object>(params);
                 List<String> layouts = route.layouts();
                 // A layout that will show its @Permission fallback: don't render what is inside it at all, or the
@@ -1168,7 +1168,7 @@ public final class LynProject {
                     Page.keepTitle();
                 }
                 return body;
-            });
+            } catch (Page.Leaving gone) { return ""; } });
 
             Page.State snap = Page.snapshot();
             String finalHtml = injectDocument(html, ctx, snap, route.layouts());

@@ -1,0 +1,6 @@
+(ns ui.pages.layout)
+
+(defcomponent Layout [children]
+  (page/title! "Sprint board")
+  (page/head! <link rel="stylesheet" href="/board.css" />)
+  <main>{children}</main>)
