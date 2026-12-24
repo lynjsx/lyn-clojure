@@ -1,0 +1,10 @@
+(ns ui.api.admin
+  (:require [ui.lib.threads :refer [categories]]))
+
+(defn ^{:admin {:group "Forum" :type :stats :title "In numbers" :order 1}} ^{:permission "posts.moderate"} forum-in-numbers []
+  {"Members" (db/count :users) "Threads" (db/count :threads) "Posts" (db/count :posts) "Hidden" (db/count :posts {:hidden 1})})
+
+(defn ^{:admin {:group "Forum" :type :table :title "Hidden posts" :order 2 :columns [:thread :name :body]}} ^{:permission "posts.moderate"} hidden-posts []
+  (db/query "SELECT t.title AS thread, u.name, p.body FROM posts p JOIN threads t ON t.id = p.thread_id JOIN users u ON u.id = p.user_id WHERE p.hidden = 1 ORDER BY p.id DESC"))
+
+(defn ^{:get "/api/categories"} ^:public categories-json [] (into {} categories))

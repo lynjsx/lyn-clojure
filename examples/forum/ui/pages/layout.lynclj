@@ -1,0 +1,21 @@
+(ns ui.pages.layout
+  (:require [ui.lib.people :refer [initials me sign-out-user]]))
+
+(defcomponent Layout [children]
+  (page/title! "Commons")
+  (page/head! <><link rel="stylesheet" href="/style.css" /><meta name="viewport" content="width=device-width, initial-scale=1" /></>)
+  (let [user (me)]
+    <div class="shell">
+      <header class="top">
+        <a class="brand" href="/">Commons</a>
+        <form class="search" method="get" action="/" role="search">
+          <input type="search" name="q" value={(page/query :q "")} placeholder="Search the threads" aria-label="Search the threads" />
+        </form>
+        <a class="button" href="/new">New thread</a>
+        {(if user
+           <span class="who"><span class="avatar" title={(:name user)}>{(initials (:name user))}</span>
+             <button type="button" class="small" on-click={(sign-out-user) (browser/navigate "/") (browser/reload)}>Sign out</button></span>
+           <a class="small" href="/login">Sign in</a>)}
+      </header>
+      <main>{children}</main>
+    </div>))

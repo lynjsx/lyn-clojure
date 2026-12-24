@@ -1,0 +1,19 @@
+(ns ui.components.post-card
+  (:require [ui.lib.people :refer [initials]]))
+
+;; One post. What may be done with it depends on who looks, and the server checks it again.
+(defcomponent PostCard [{:keys [post first-one answer signed-in mine solver moderator on-like on-solve on-hide]}]
+  (let [{:keys [id name created body hidden likes liked]} post]
+    <article class={["post" (when answer "answer")]} id={(str "post-" id)}>
+      <div class="avatar" aria-hidden="true">{(initials name)}</div>
+      <div class="post-main">
+        <header><strong>{name}</strong> <time>{created}</time> {(when answer <span class="badge ok">Answer</span>)}</header>
+        {(when hidden <p class="muted gone">A moderator took this post away.</p>)}
+        {(for [part (str/split body #"\n\n") :when (not= part "")] <p class="text">{part}</p>)}
+        <footer>
+          <button type="button" class={["small like" (when liked "on")]} disabled={(or (not signed-in) mine hidden)} on-click={(on-like)}>♥ {likes}</button>
+          {(when (and solver (not first-one) (not hidden)) <button type="button" class="small solve" on-click={(on-solve)}>{(if answer "Not the answer" "This is the answer")}</button>)}
+          {(when moderator <button type="button" class="small hide" on-click={(on-hide)}>{(if hidden "Show again" "Hide")}</button>)}
+        </footer>
+      </div>
+    </article>))

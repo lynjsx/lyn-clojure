@@ -1,0 +1,24 @@
+(ns ui.pages.new
+  (:require [ui.lib.threads :refer [categories start-thread]]))
+
+(defcomponent ^{:page "/new"} ^:auth NewThread []
+  (page/title! "New thread · Commons")
+  (let [offered (filter (fn [[key]] (or (not= key "news") (permitted? "posts.moderate"))) categories)
+        category (state "help")
+        title (state "")
+        body (state "")
+        problem (state nil)
+        ready (and (>= (count (str/trim title)) 5) (not (str/blank? body)))
+        send (fn []
+               (try (browser/navigate (str "/threads/" (start-thread category title body)))
+                    (catch Exception e (set! problem (ex-message e)))))]
+    <form class="new" on-submit={(send)}>
+      <h1>New thread</h1>
+      <label>Category
+        <select name="category" value={category} on-change={(set! category (:value event))}>{(for [[key name] offered] <option value={key}>{name}</option>)}</select>
+      </label>
+      <label>Title<input name="title" maxlength="120" value={title} on-input={(set! title (:value event))} /></label>
+      <label>What is it about?<textarea name="body" rows="8" maxlength="5000" value={body} on-input={(set! body (:value event))}></textarea></label>
+      {(when problem <p class="alert" role="alert">{problem}</p>)}
+      <button class="button" disabled={(not ready)}>Post it</button>
+    </form>))

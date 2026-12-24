@@ -1,0 +1,89 @@
+(ns ui.lib.threads
+  (:import (java.time LocalDateTime)
+           (java.time.format DateTimeFormatter)))
+
+(def categories [["news" "News"] ["help" "Help"] ["show" "Show and tell"]])
+(defn ^:shared category-name [key] (some (fn [[k name]] (when (= k key) name)) categories))
+
+(defn- now [] (.format (LocalDateTime/now) (DateTimeFormatter/ofPattern "yyyy-MM-dd HH:mm")))
+(defn- body-of [body] (let [body (str/trim body)] (if (<= 1 (count body) 5000) body (fail! 422 "Write something, up to 5000 characters."))))
+(defn- thread-row [id] (or (db/find :threads id) (fail! 404 "This thread is gone.")))
+(defn- post-row [id] (or (db/find :posts id) (fail! 404 "This post is gone.")))
+(defn- shown-post [id] (or (first (db/select :posts {:id id :hidden 0})) (fail! 404 "This post is gone.")))
+(defn- flag [value] (= 1 value))
+
+(def per-page 10)
+
+(defn entries
+  "One page of the list, and how many threads there are."
+  [category words page]
+  (let [like (str "%" (str/replace words #"[\\%_]" (fn [c] (str "\\" c))) "%")
+        found "(? = '' OR t.category = ?) AND (? = '' OR t.title LIKE ? ESCAPE '\\'
+               OR EXISTS (SELECT 1 FROM posts p WHERE p.thread_id = t.id AND p.hidden = 0 AND p.body LIKE ? ESCAPE '\\'))"
+        values [category category words like like]]
+    {:total (apply db/value (str "SELECT COUNT(*) FROM threads t WHERE " found) values)
+     :threads (vec (for [row (apply db/query (str "SELECT t.*, u.name AS author, (SELECT COUNT(*) - 1 FROM posts p WHERE p.thread_id = t.id) AS replies
+                                                   FROM threads t JOIN users u ON u.id = t.user_id WHERE " found " ORDER BY t.active DESC, t.id DESC LIMIT ? OFFSET ?")
+                                    (concat values [per-page (* per-page (dec page))]))]
+                     (assoc (select-keys row [:id :category :title :author :active :replies]) :locked (flag (:locked row)) :solved (some? (:solution_id row)))))}))
+
+(defn ^:rpc ^:public thread
+  ":hidden posts were taken away by a moderator. Their text is there for moderators only."
+  [^long id]
+  (let [{:keys [category title user_id locked solution_id]} (thread-row id)
+        me (or (auth/id) 0)
+        moderator (permitted? "posts.moderate")]
+    {:id id :category category :title title :author user_id :locked (flag locked) :solution solution_id
+     :posts (vec (for [{:keys [hidden body] :as p}
+                       (db/query "SELECT p.*, u.name, (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS likes,
+                                    (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id AND l.user_id = ?) AS liked
+                                  FROM posts p JOIN users u ON u.id = p.user_id WHERE p.thread_id = ? ORDER BY p.id" me id)]
+                   (assoc (select-keys p [:id :name :created :likes]) :author (:user_id p) :hidden (flag hidden) :liked (flag (:liked p))
+                          :body (if (and (flag hidden) (not moderator)) "" body))))}))
+
+(defn- changed [id] (channel/notify! (str "thread-" id)) (thread id))
+
+(defn ^:rpc ^:auth ^{:rate-limit [10]} start-thread [^String category ^String title ^String body]
+  (let [title (str/trim title)]
+    (when-not (category-name category) (fail! 422 "Choose a category."))
+    (when (and (= category "news") (not (permitted? "posts.moderate"))) (fail! 403 "News comes from the moderators."))
+    (when-not (<= 5 (count title) 120) (fail! 422 "The title needs 5 to 120 characters."))
+    (let [body (body-of body) at (now)]
+      (db/transaction
+        (let [id (db/insert! :threads {:category category :title title :user_id (auth/id) :created at :active at})]
+          (db/insert! :posts {:thread_id id :user_id (auth/id) :body body :created at})
+          id)))))
+
+(defn ^:rpc ^:auth ^{:rate-limit [20]} reply [^long thread-id ^String body]
+  (when (and (flag (:locked (thread-row thread-id))) (not (permitted? "posts.moderate"))) (fail! 409 "This thread is closed."))
+  (db/insert! :posts {:thread_id thread-id :user_id (auth/id) :body (body-of body) :created (now)})
+  (db/update! :threads {:id thread-id} {:active (now)})
+  (changed thread-id))
+
+(defn ^:rpc ^:auth like
+  "Likes a post, or takes the like back."
+  [^long post]
+  (let [{:keys [user_id thread_id]} (shown-post post)
+        mine {:post_id post :user_id (auth/id)}]
+    (when (= user_id (auth/id)) (fail! 422 "This one is yours."))
+    (db/transaction (when (zero? (db/delete! :likes mine)) (db/execute! "INSERT INTO likes (post_id, user_id) VALUES (?, ?)" post (auth/id))))
+    (changed thread_id)))
+
+(defn ^:rpc ^:auth solve
+  "Who asked, or a moderator, says which reply answers the question. The same one again takes it back."
+  [^long post]
+  (let [{:keys [id user_id solution_id]} (thread-row (:thread_id (shown-post post)))]
+    (when-not (or (= user_id (auth/id)) (permitted? "posts.moderate")) (fail! 403 "Only who asked says what the answer is."))
+    (db/update! :threads {:id id} {:solution_id (when (not= solution_id post) post)})
+    (changed id)))
+
+(defn ^:rpc ^{:permission "posts.moderate"} hide [^long post ^boolean hidden]
+  (let [{:keys [thread_id]} (post-row post)]
+    (db/update! :posts {:id post} {:hidden (if hidden 1 0)})
+    (when hidden (db/update! :threads {:solution_id post} {:solution_id nil}))
+    (changed thread_id)))
+
+(defn ^:rpc ^{:permission "posts.moderate"} lock [^long thread-id ^boolean locked]
+  (thread-row thread-id)
+  (db/update! :threads {:id thread-id} {:locked (if locked 1 0)})
+  (changed thread-id))

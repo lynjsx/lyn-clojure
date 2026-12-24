@@ -1,0 +1,32 @@
+(ns ui.pages.login
+  (:require [ui.lib.people :refer [demo-people sign-in-user sign-up switch-user]]))
+
+(defcomponent ^{:page "/login"} Login []
+  (page/title! "Sign in · Commons")
+  (let [accounts (demo-people)
+        next-page (page/query :next "/")
+        joining (state false)
+        name (state "")
+        email (state "")
+        password (state "")
+        problem (state nil)
+        enter (fn [account]
+                (try (cond account (switch-user account)
+                           joining (sign-up name email password)
+                           :else (sign-in-user email password))
+                     (browser/navigate next-page)
+                     (catch Exception e (set! problem (ex-message e)))))]
+    <div class="login">
+      <h1>{(if joining "Join" "Sign in")}</h1>
+      <form on-submit={(enter nil)}>
+        {(when joining <label>Name<input name="name" value={name} on-input={(set! name (:value event))} /></label>)}
+        <label>Email<input name="email" type="email" required value={email} on-input={(set! email (:value event))} /></label>
+        <label>Password<input name="password" type="password" required value={password} on-input={(set! password (:value event))} /></label>
+        {(when problem <p class="alert" role="alert">{problem}</p>)}
+        <button class="button">{(if joining "Join" "Sign in")}</button>
+        <button type="button" class="small join" on-click={(set! joining (not joining)) (set! problem nil)}>{(if joining "I have an account" "I am new here")}</button>
+      </form>
+      {(when (seq accounts)
+         <div class="accounts"><p class="muted">Or take an account of the demo</p>
+           {(for [{:keys [id name role]} accounts] <button type="button" class="small" on-click={(enter id)}>{name}, {role}</button>)}</div>)}
+    </div>))

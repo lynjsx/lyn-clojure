@@ -1,0 +1,41 @@
+(ns ui.pages.index
+  (:require [ui.lib.threads :refer [categories category-name entries per-page]])
+  (:import (java.net URLEncoder)))
+
+;; The threads. Category, search and page are in the address, so a link shows the same list.
+(defcomponent ^{:page "/"} Threads []
+  (let [asked (page/query :category "")
+        category (if (category-name asked) asked "")
+        words (let [q (str/trim (page/query :q ""))] (subs q 0 (min 100 (count q))))
+        here (max 1 (min 1000 (or (parse-long (page/query :page "1")) 1)))
+        {:keys [threads total]} (entries category words here)
+        pages (quot (+ total per-page -1) per-page)
+        address (fn [category page] (str "/?category=" category "&q=" (URLEncoder/encode words "UTF-8") "&page=" page))]
+    <div>
+      <nav class="tabs" aria-label="Categories">
+        <a href={(address "" 1)} class={(when (= category "") "on")}>All</a>
+        {(for [[key name] categories] <a href={(address key 1)} class={(when (= category key) "on")}>{name}</a>)}
+      </nav>
+      {(when (not= words "") <p class="found">{total} {(if (= total 1) "thread" "threads")} with “{words}”</p>)}
+      <ul class="threads">
+        {(for [{:keys [id title category author active solved locked replies]} threads]
+           <li>
+             <div>
+               <a class="title" href={(str "/threads/" id)}>{title}</a>
+               <div class="muted">{(category-name category)} · {author} · {active}</div>
+             </div>
+             <div class="marks">
+               {(when solved <span class="badge ok">Answered</span>)}
+               {(when locked <span class="badge">Closed</span>)}
+               <span class="count">{replies} {(if (= replies 1) "reply" "replies")}</span>
+             </div>
+           </li>)}
+      </ul>
+      {(when (empty? threads) <p class="muted empty">Nothing here.</p>)}
+      {(when (> pages 1)
+         <nav class="pages" aria-label="Pages">
+           {(when (> here 1) <a href={(address category (dec here))} rel="prev">Newer</a>)}
+           <span>{here} of {pages}</span>
+           {(when (< here pages) <a href={(address category (inc here))} rel="next">Older</a>)}
+         </nav>)}
+    </div>))

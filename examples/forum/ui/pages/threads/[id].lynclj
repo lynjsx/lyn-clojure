@@ -1,0 +1,38 @@
+(ns ui.pages.threads.by-id
+  (:require [ui.lib.people :refer [me]]
+            [ui.lib.threads :refer [category-name hide like lock reply solve thread]]))
+
+;; A thread. (live ...): a reply of somebody else is there a moment later.
+(defcomponent ThreadPage [^long id]
+  (let [user (me)
+        moderator (permitted? "posts.moderate")
+        shown (live (str "thread-" id) (thread id))
+        draft (state "")
+        problem (state nil)
+        myself (:id user)
+        solver (or moderator (= myself (:author shown)))
+        done (fn [now] (set! problem nil) (set! shown now))
+        failed (fn [e] (set! problem (ex-message e)))
+        like-it (fn [post] (try (done (like post)) (catch Exception e (failed e))))
+        solve-it (fn [post] (try (done (solve post)) (catch Exception e (failed e))))
+        hide-it (fn [post hidden] (try (done (hide post hidden)) (catch Exception e (failed e))))
+        lock-it (fn [locked] (try (done (lock id locked)) (catch Exception e (failed e))))
+        send-it (fn [] (try (done (reply id draft)) (set! draft "") (catch Exception e (failed e))))]
+    (page/title! (str (:title (thread id)) " · Commons"))
+    <div class="thread">
+      <p class="crumbs"><a href="/">Threads</a> / <a href={(str "/?category=" (:category shown))}>{(category-name (:category shown))}</a></p>
+      <h1>{(:title shown)} {(when (:locked shown) <span class="badge">Closed</span>)}</h1>
+      {(for [[i p] (map-indexed vector (:posts shown))]
+         <PostCard key={(:id p)} post={p} first-one={(zero? i)} answer={(= (:id p) (:solution shown))} signed-in={(some? user)} mine={(= myself (:author p))} solver={solver} moderator={moderator}
+                   on-like={(fn [] (like-it (:id p)))} on-solve={(fn [] (solve-it (:id p)))} on-hide={(fn [] (hide-it (:id p) (not (:hidden p))))} />)}
+      {(when problem <p class="alert" role="alert">{problem}</p>)}
+      {(cond
+         (nil? user) <p class="muted"><a href={(str "/login?next=/threads/" id)}>Sign in</a> to write a reply.</p>
+         (and (:locked shown) (not moderator)) <p class="muted closed">This thread is closed.</p>
+         :else
+         <form class="reply" on-submit={(send-it)}>
+           <label>Your reply<textarea name="body" rows="4" maxlength="5000" value={draft} on-input={(set! draft (:value event))}></textarea></label>
+           <button class="button" disabled={(str/blank? draft)}>Reply</button> <span class="muted left">{(- 5000 (count draft))} characters left</span>
+         </form>)}
+      <button type="button" class="small lock" permission="posts.moderate" on-click={(lock-it (not (:locked shown)))}>{(if (:locked shown) "Open the thread" "Close the thread")}</button>
+    </div>))
