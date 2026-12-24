@@ -152,7 +152,7 @@
   (if (or (nil? (:region env)) (:handler? env))
     (#'js/let-stmts env bindings)
     (reduce (fn [[env code] [pattern init]]
-              (if (or (js/moves? env init) (js/constant? init) (and (seq? init) ('#{fn fn*} (first init))))
+              (if (or (js/moves? env init) (js/constant? init) (js/stays? env init))
                 (let [[e c] (#'js/let-stmts env [pattern init])]
                   [(if (and (symbol? pattern) (not (and (seq? init) ('#{fn fn*} (first init))))) (update-in e [:locals (with-meta pattern nil)] assoc :init init :env env) e) (str code c)])
                 (let [names (js/bound-names pattern)

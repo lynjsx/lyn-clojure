@@ -912,10 +912,11 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     x.status = e.status;
     return x;
   };
+  const failure = (kind, message) => new CljError(kind, message === undefined ? null : message);
   const raising = (e) => (e instanceof Error ? e : new CljError('ClassCastException', pr(e) + ' can\'t be thrown: (throw (ex-info "..." {}))'));
   const noCase = (v) => fail('IllegalArgumentException', 'No matching clause: ' + str1(v));
 
-  const clj = { kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, noCase, c, str: strFns, sets, b, wire, read, pr };
+  const clj = { kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, failure, noCase, c, str: strFns, sets, b, wire, read, pr };
   global.__clj = clj;
   return clj;
 });

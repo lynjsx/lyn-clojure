@@ -11,28 +11,31 @@
 
 (def core-fns
   (set (map symbol (str/split (str/trim "
-    + - * / +' -' *' inc dec quot rem mod max min abs = == not= < > <= >= compare zero? pos? neg? even? odd? identical?
+    + - * / inc dec quot rem mod max min abs = == not= < > <= >= compare zero? pos? neg? even? odd? identical?
     not true? false? nil? some? boolean number? integer? int? float? double? ratio? rational? pos-int? neg-int? nat-int? string? char? keyword? symbol? map? vector? set? list? seq? coll? sequential?
-    associative? counted? fn? ifn? empty? any? boolean? map-entry? sorted? reversible? indexed? seqable? ident? simple-keyword? qualified-keyword? NaN? infinite?
-    str pr-str print-str name namespace keyword symbol subs format char int long double num bigint numerator denominator rand rand-int rand-nth random-uuid parse-long parse-double parse-boolean parse-uuid
+    associative? counted? fn? ifn? empty? any? boolean? map-entry? reversible? indexed? seqable? ident? simple-keyword? qualified-keyword? NaN? infinite?
+    str pr-str print-str name namespace keyword symbol subs format char int long double rand rand-int rand-nth random-uuid parse-long parse-double parse-boolean parse-uuid
     bit-and bit-or bit-xor bit-not bit-shift-left bit-shift-right bit-test
     first second last rest next ffirst fnext nfirst nnext nth nthrest nthnext cons conj seq empty into count get get-in assoc assoc-in update update-in dissoc disj contains? find
     select-keys keys vals key val merge merge-with zipmap hash-map array-map hash-set set vec vector list list* peek pop subvec reverse rseq
     map mapv map-indexed mapcat filter filterv remove keep keep-indexed reduce reduce-kv reductions take take-while take-last take-nth drop drop-while drop-last butlast split-at split-with
     partition partition-all partition-by group-by frequencies distinct dedupe interleave interpose concat flatten sort sort-by range repeat repeatedly iterate cycle
     some every? not-every? not-any? apply partial comp complement constantly identity juxt fnil every-pred some-fn max-key min-key run! doall dorun tree-seq distinct? replace update-keys update-vals
-    ex-info ex-message ex-data ex-cause atom deref swap! reset! memoize trampoline vary-meta with-meta meta compare-and-set! completing transduce sequence eduction halt-when cat random-sample shuffle not-empty bounded-count") #"\s+"))))
+    ex-info ex-message ex-data ex-cause atom deref swap! reset! memoize shuffle not-empty reduced re-find re-matches re-seq re-pattern") #"\s+"))))
 
 ;; these are listed so that the message can say why
 (def not-there
   '{println "the browser has no terminal: use (browser/log x)", prn "the browser has no terminal: use (browser/log x)", print "the browser has no terminal: use (browser/log x)"
-    rand "" shuffle "" future "work in the background is the server's", slurp "files are the server's", spit "files are the server's", eval "code isn't made in the browser", read-string "forms aren't read in the browser"
+    transduce "transducers are the server's: use (reduce f init (map g xs))", sequence "transducers are the server's", eduction "transducers are the server's", completing "transducers are the server's", cat "transducers are the server's: use concat or mapcat"
+    with-meta "values have no metadata there", vary-meta "values have no metadata there", meta "values have no metadata there", bigint "whole numbers have 64 bits there", bigdec "decimal numbers are the server's", numerator "work with ratios on the server", denominator "work with ratios on the server",
+    +' "whole numbers have 64 bits there: use +", -' "whole numbers have 64 bits there: use -", *' "whole numbers have 64 bits there: use *"
+    future "work in the background is the server's", slurp "files are the server's", spit "files are the server's", eval "code isn't made in the browser", read-string "forms aren't read in the browser"
     hash "a hash isn't promised to stay the same", sorted-map "sort the entries where they are shown: (sort-by key m)", sorted-set "sort where it is shown: (sort s)", agent "the browser has one thread", ref "the browser has one thread"})
 
 (def string-fns '#{blank? capitalize ends-with? escape includes? index-of join last-index-of lower-case replace replace-first reverse split split-lines starts-with? trim trim-newline triml trimr upper-case})
 (def set-fns '#{union intersection difference subset? superset? select index rename-keys map-invert})
-(def math-fns '#{floor ceil round sqrt abs signum})
-(def static-methods '{Math/abs math_abs, Math/max max, Math/min min, Math/floor math_floor, Math/ceil math_ceil, Math/round math_round, Math/sqrt math_sqrt, Math/signum math_signum
+(def math-fns '#{floor ceil round sqrt signum pow})
+(def static-methods '{Math/abs math_abs, Math/max max, Math/min min, Math/floor math_floor, Math/ceil math_ceil, Math/round math_round, Math/sqrt math_sqrt, Math/signum math_signum Math/pow math_pow
                       Long/parseLong parseLong, Integer/parseInt parseInt, Double/parseDouble parseDouble, Character/isDigit isDigit, Character/isLetter isLetter, Character/isUpperCase isUpper, Character/isLowerCase isLower
                       Long/MAX_VALUE MAX, Long/MIN_VALUE MIN})
 (def methods-there '{.toUpperCase upperCase, .toLowerCase lowerCase, .trim jtrim, .length jlength, .isEmpty jempty, .startsWith jstarts, .endsWith jends, .contains jcontains, .indexOf jindexOf, .charAt jcharAt, .substring jsubstring, .getMessage exMessage})
@@ -451,11 +454,17 @@
               (or (pure-lookup? env x)
                   (and (symbol? x) (#{:server :alias} (:k (local env x)))))))))
 
+(defn stays?
+  "Forms that make what can't travel to the page, a function or an atom: the browser works them out itself."
+  [env form]
+  (if (symbol? form) (let [v (when (nil? (local env form)) (resolved env form))] (and (var? v) (bound? v) (fn? @v)))
+   (and (seq? form) (boolean ('#{lyn.compiler.js/as-map atom partial comp complement constantly juxt fnil every-pred some-fn memoize re-pattern fn fn*} (first form))))))
+
 (defn capturable? [env form]
   (and (:region env)
        (if (:handler? env)
          (pure-lookup? env form)
-         (and (not (moves? env form)) (not (constant? form))))))
+         (and (not (moves? env form)) (not (constant? form)) (not (stays? env form))))))
 
 (defn- sym-named? [env f & names] (and (symbol? f) (nil? (local env f)) (or (some #{f} (map #(symbol (name %)) names)) (some #{f} (map #(symbol "clojure.core" (name %)) names)))
                                        (let [v (resolved env f)] (or (nil? v) (not (var? v)) (= "clojure.core" (namespace (var-sym v)))))))
@@ -466,6 +475,15 @@
     env))
 
 (def ^:private statement-forms '#{let let* loop loop* try doseq dotimes while do throw letfn letfn* binding lazy-seq})
+
+(defn- exception-args [form] (if (= 'new (first form)) (nnext form) (rest form)))
+(defn- exception-class
+  "(IllegalStateException. \"...\") or (new ...): its class, when it is an exception."
+  [env form]
+  (let [f (first form)
+        n (cond (and (= 'new f) (symbol? (second form))) (second form) (and (str/ends-with? (name f) ".") (> (count (name f)) 1)) (let [s (str f)] (symbol (subs s 0 (dec (count s))))))
+        c (when n (resolved env n))]
+    (when (and (class? c) (.isAssignableFrom Throwable c)) c)))
 
 (defn- call-js [env form]
   (let [[f & args] form
@@ -494,6 +512,8 @@
         (static-methods f) (str "$.c." (static-methods f) "(" (args-js env args) ")")
         (methods-there f) (str "$.c." (methods-there f) "(" (args-js env args) ")")
         (= 'lyn.compiler.js/as-map f) (str "$.asMap(" (args-js env args) ")")
+        (exception-class env form) (if (> (count (exception-args form)) 1) (fail "An exception has a message in the browser, and nothing else: (ex-info message data) carries more" form)
+                                       (str "$.failure(" (js-string (.getSimpleName ^Class (exception-class env form))) (when-let [a (first (exception-args form))] (str ", " (emit env a))) ")"))
         (or (str/starts-with? (name f) ".") (str/ends-with? (name f) ".") (= 'new f) (and (namespace f) (class? (resolved env (symbol (namespace f))))))
         (fail (str "Java isn't there in the browser: " f " runs on the server only") form)
         :else
