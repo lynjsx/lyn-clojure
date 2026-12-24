@@ -193,7 +193,30 @@ ${Array.from({ length: 1500 }, (_, i) => `(defn part${i} [x]\n  (let [y (+ x ${i
   await huge.stop();
 }
 
-const all = [browser, lines, ownNames, locale, long];
+/** An endless loop ends with an error after its time, and the thread serves others again */
+async function endless() {
+  const s = await serve(app('endless', { 'ui/pages/index.lynclj': `(defn ^:rpc ^:public spin [how]
+  (case how
+    "loop" (loop [n 0] (recur (inc n)))
+    "while" (while true (inc 1))
+    "swallowed" (loop [n 0] (recur (try (inc n) (catch Exception e 0))))
+    "each" (doseq [x (repeat 1)] (inc x))
+    "for" (count (for [x (repeat 1)] (inc x)))
+    "self" ((fn [n] (if (neg? n) n (recur 1))) 1)
+    "sleep" (Thread/sleep 100000)
+    "fine" (reduce + (for [x (range 1000)] (loop [n x] (if (pos? n) (recur (dec n)) 1))))))
+(defcomponent Home [] (let [n (state 1)] <p on-click={(set! n (spin "loop"))}>{n}</p>))
+` }), { env: { LYN_REQUEST_SECONDS: '1' } });
+  const since = Date.now();
+  const kinds = ['loop', 'while', 'swallowed', 'each', 'for', 'self', 'sleep'];
+  for (const [i, r] of (await Promise.all(kinds.map(k => rpc(s, 'spin', [k])))).entries()) check(r.status === 500 && (/longer than 1 seconds/.test(r.text) || (kinds[i] === 'sleep' && /interrupted/.test(r.text))), `endless: ${kinds[i]}`, r.status + ' ' + r.text.slice(0, 300));
+  check(Date.now() - since < 8000, 'and they end soon', String(Date.now() - since));
+  same((await rpc(s, 'spin', ['fine'])).json?.result, 1000, 'a loop with an end');
+  same((await Promise.all(Array.from({ length: 40 }, () => ask(s, '/')))).filter(r => r.status !== 200).length, 0, 'the threads serve others');
+  await s.stop();
+}
+
+const all = [browser, endless, lines, ownNames, locale, long];
 const only = process.argv[2];
 await Promise.all([0, 1].map(async () => { for (let f; (f = all.shift());) if (!only || f.name === only) try { await f(); } catch (e) { check(false, f.name, String(e.stack || e)); } }));
 stopAll();

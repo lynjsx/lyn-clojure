@@ -47,6 +47,9 @@ public interface HostValues {
     /** The place in the app where t was thrown: "ui/api/tasks.lynclj:12 in save-task", or null. */
     String location(Throwable t);
 
+    /** Begins a request on this thread; the answer ends it. In between the app may be told that it takes too long. */
+    Runnable request();
+
     Object NOT_MINE = new Object();
 
     HostValues INSTANCE = load();

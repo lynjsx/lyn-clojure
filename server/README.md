@@ -30,8 +30,8 @@ disagree. Then run `make test`, and write the new tag here.
 | `runtime/ServerRegistry` | Arguments and answers go through `HostValues`, and so do the types of parameters |
 | `runtime/BrowserRuntime` | The runtime comes from `runtime/dist`, with `clojure.js` |
 | `runtime/LynNode`, `LynBase`, `SelectOptions`, `LynSourceMap`, `json/LynJson` | Open for the Clojure side; Clojure's own kinds of values; keywords as keys |
-| `http/LynApp` | `app/setup.clj` is the bootstrap and runs once the database is there; jobs of an app are kept in `.lyn-queue`; `Page.header()` in server functions and endpoints; 405 with `Allow`; arguments from the browser are read by `HostValues` |
-| `cli/LynCli` | Without `new`, `make:*`, `compile`, `lsp`, `help` and `version`, which `../src` has; `--prod` refuses to start without an `APP_KEY` |
+| `http/LynApp` | A request has a limit of time (`HostValues.request()`); `app/setup.clj` is the bootstrap and runs once the database is there; jobs of an app are kept in `.lyn-queue`; `Page.header()` in server functions and endpoints; 405 with `Allow`; arguments from the browser are read by `HostValues` |
+| `cli/LynCli` | Why a command failed is said in Clojure's words, and all of it with `LYNCLJ_TRACE`; without `new`, `make:*`, `compile`, `lsp`, `help` and `version`, which `../src` has; `--prod` refuses to start without an `APP_KEY` |
 | `ui/CrudScaffold`, `ui/UiKit`, `ui/RemoteRegistry`, `resources/.../ui` | Pages, components and migrations in Clojure |
 | `studio/PortInfo`, `resources/.../admin-docs.json` | Names, texts and samples of Lyn Clojure |
 | `admin/AdminPanel` | Types of parameters through `HostValues`; names with hyphens |

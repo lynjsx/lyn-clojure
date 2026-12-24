@@ -264,7 +264,7 @@
                               m (meta form)
                               extra (dissoc m :line :column ::r/line ::r/col)]
                           (if (seq extra) (with-meta (list* (first t) (vary-meta (second t) merge extra) (nnext t)) m) t)) f)]
-    (component/plain-top cx {:ns (or (find-ns (:ns unit)) *ns*) :locals {}} f)))
+    (component/ticking (component/plain-top cx {:ns (or (find-ns (:ns unit)) *ns*) :locals {}} f))))
 
 (defn- begin-forms [unit] [(r/plain (:ns-form unit)) (list `app/begin! (list 'quote (vec (:defines unit))))])
 (defn- declared [unit] (when (seq (:components unit)) [(cons 'clojure.core/declare (map #(with-meta (symbol (:name %)) {:lyn/component true}) (:components unit)))]))
@@ -374,7 +374,7 @@
   (let [js-of (LinkedHashMap.) metas (LinkedHashMap.) calls (TreeSet.) nodes (ArrayList.) errors (volatile! []) server (volatile! [])
         note (fn [c f] (try (f) (catch Throwable t (vswap! errors conj (error-of unit t)) nil)))
         comps (vec (keep (fn [c]
-                           (note c #(let [out (component/compile-component cx c)]
+                           (note c #(let [out (update (component/compile-component cx c) :server component/ticking)]
                                       (run-forms (:ns unit) (:display unit) [(if check? (list 'fn* [] (:server out)) (:server out))])
                                       (vswap! server conj (:server out))
                                       (.put js-of (:name c) (or (:js out) ""))

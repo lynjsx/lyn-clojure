@@ -672,6 +672,27 @@
 ;; ------------------------------------------------------------------------------------------------
 ;; For the rest of the compiler
 
+(def ^:private tick '(. dev.lyn.clojure.Limit tick))
+
+(defn ticking
+  "The server's form with a look at the clock in each loop: see dev.lyn.clojure.Limit."
+  [form]
+  (letfn [(inside [x]
+            (let [y (cond (map-entry? x) [(go (key x)) (go (val x))] (seq? x) (apply list (map go x)) (record? x) x
+                          (map? x) (into (empty x) (map (fn [[k v]] [(go k) (go v)])) x) (coll? x) (into (empty x) (map go) x) :else x)]
+              (if (or (identical? x y) (map-entry? x)) y (with-meta y (meta x)))))
+          (go [x]
+            (if-not (and (seq? x) (symbol? (first x))) (inside x)
+                    (let [f (first x) n (when (contains? #{nil "clojure.core"} (namespace f)) (name f))]
+                      (case n
+                        "quote" x
+                        "recur" (with-meta (list 'do tick (inside x)) (meta x))
+                        "while" (let [[_ c & body] (inside x)] (with-meta (list* f (list 'do tick c) body) (meta x)))
+                        ("doseq" "dotimes") (let [[_ bs & body] (inside x)] (with-meta (list* f bs tick body) (meta x)))
+                        "for" (let [[_ bs & body] (inside x)] (if (= 1 (count body)) (with-meta (list f bs (list 'do tick (first body))) (meta x)) (inside x)))
+                        (inside x)))))]
+    (go form)))
+
 (defn plain-top
   "A form outside of components: markup in it becomes calls that write it, on the server."
   [cx env form]

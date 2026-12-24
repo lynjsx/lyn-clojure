@@ -27,6 +27,8 @@ import java.util.Map;
 
 /** Clojure for the server part: its values and calls, and the way to the compiler (which a built app doesn't have). */
 public final class Host implements HostValues {
+    public Runnable request() { return Limit.watch(); }
+
     /** The compiler of this language; its service file stands only in the jar of the command. */
     public static final class Compiler implements HostCompiler {
         private static Var fn(String name) {

@@ -362,7 +362,8 @@ public final class LynApp {
                         final Function<LynRequest, LynResponse> nextFn = chain;
                         chain = r -> mw.apply(r, nextFn);
                     }
-                    res = chain.apply(req);
+                    Runnable ended = dev.lyn.runtime.HostValues.INSTANCE.request();
+                    try { res = chain.apply(req); } finally { ended.run(); }
                 }
             }
         } catch (Throwable err) {
