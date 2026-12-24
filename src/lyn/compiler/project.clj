@@ -45,9 +45,10 @@
 (defn- spec-message [data]
   (let [p (last (sort-by #(count (:path %)) (:clojure.spec.alpha/problems data)))
         what (:clojure.spec.alpha/args data)]
+    (if (= 'even-number-of-forms? (some-> (:pred p) (as-> x (when (symbol? x) (symbol (name x)))))) (str (pr-str (:val p)) " binds names to values, two by two: one is missing in this let or loop")
     (str (if (= "Insufficient input" (:reason p)) "something is missing"
              (str (pr-str (:val p)) " isn't what stands here" (when-let [s (:pred p)] (when (symbol? s) (str " (" (name s) " says no)")))))
-         " in " (let [t (pr-str what)] (if (> (count t) 90) (str (subs t 0 90) " ...") t)))))
+         " in " (let [t (pr-str what)] (if (> (count t) 90) (str (subs t 0 90) " ...") t))))))
 
 (defn explain
   "Clojure's own messages in plain words."

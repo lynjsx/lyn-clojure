@@ -470,7 +470,7 @@
                                        (let [v (resolved env f)] (or (nil? v) (not (var? v)) (= "clojure.core" (namespace (var-sym v)))))))
 
 (defn- with-guard [env form yes]
-  (if (and (:region env) (not (:handler? env)))
+  (if (:region env)
     (if-let [g ((:guard (:hooks env)) env form yes)] (update env :guards conj g) env)
     env))
 
@@ -485,10 +485,23 @@
         c (when n (resolved env n))]
     (when (and (class? c) (.isAssignableFrom Throwable c)) c)))
 
+(def ^:private with-items
+  ;; how many values these take at least before they are a transducer
+  '{map 2 filter 2 remove 2 keep 2 mapcat 2 map-indexed 2 keep-indexed 2 take 2 drop 2 take-while 2 drop-while 2 take-nth 2 partition-all 2 partition-by 2 interpose 2 distinct 1 dedupe 1 random-sample 2})
+
+(defn- check-regex [re form]
+  (when-let [part (or (re-find #"\\[AZzGQEhHRXv]" (str/replace (str re) "\\\\" "")) (re-find #"[*+?}]\+" (str/replace (str/replace (str re) #"\\[pP]\{[^}]*\}|\\." "x") #"\[[^\]]*\]" "")) (re-find #"\(\?>|&&\[|\(\?[a-zA-Z-]+:|(?<=.)\(\?[a-zA-Z-]+\)|\(\?[a-z-]*[^ims:=!<)(>-][a-z-]*\)" (str re)))]
+    (fail (str "`" part "` in this regular expression is Java's: JavaScript's have no such thing") form)))
+
 (defn- call-js [env form]
   (let [[f & args] form
         n (count args)
         l (local env f)]
+    (doseq [a args :when (instance? java.util.regex.Pattern a)] (check-regex a form))
+    (when (and (symbol? f) (nil? l) (= "clojure.core" (some-> (resolved env f) var-sym namespace)))
+      (let [k (symbol (name f))]
+        (when (or (and (= 'into k) (= 3 n)) (when-let [least (with-items k)] (< n (long least))))
+          (fail (str "This use of " k " makes or takes a transducer, which isn't there in the browser: give it the collection, as in (into [] (map inc items))") form))))
     (cond
       l (case (:k l)
           (:fn :lfn) (let [nm ((:fn-name (:hooks env)) env f l)

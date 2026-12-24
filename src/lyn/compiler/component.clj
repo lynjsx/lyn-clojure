@@ -85,11 +85,19 @@
           (.put ids form t)
           t))))
 
+(defn- asks-only?
+  "In a handler: a question about values of the server that can be asked while the page is drawn, before anybody clicks."
+  [env form]
+  (every? (fn [s] (or (#{:server :alias} (:k (js/local env s)))
+                      (and (nil? (js/local env s)) ('#{= not= not == < > <= >= and or some? nil? true? false? empty? contains? get get-in count zero? pos? neg? boolean some} s))))
+          (js/symbols-in form)))
+
 (defn- known [env form]
   (cond
     (symbol? form) (let [l (js/local env form)] (case (:k l) :alias (:tmp l) :server form nil (if (js/moves? env form) nil form) nil))
     (js/constant? form) form
     (js/moves? env form) nil
+    (and (:handler? env) (not (asks-only? env form))) nil
     :else (bind-ahead env form)))
 
 (defn- key-name! [cx wanted]
@@ -240,8 +248,8 @@
                   (if (= :spread n) a
                       (let [k (js/prop-key n)]
                         (when-not (or (:all target) (names k))
-                          (fail (str "<" (:tag m) "> has no parameter " k (when-let [near (first (filter #(<= ((:distance cx) k %) 2) names))] (str ": did you mean " near "?"))
-                                     (when (seq names) (str " It takes " (str/join ", " (map (comp name :name) (:params target)))))) a))
+                          (fail (str "<" (:tag m) "> has no parameter " k (when-let [near (first (filter #(<= ((:distance cx) k %) 2) names))] (str ": did you mean " near))
+                                     (when (seq names) (str ". It takes " (str/join ", " (map (comp name :name) (:params target)))))) a))
                         (assoc a :key k))))
           kids (:kids m)]
       (when (and (seq kids) (not (or (names "children") (:all target)))) (fail (str "<" (:tag m) "> shows nothing that stands between its tags: it has no parameter `children`") m))
