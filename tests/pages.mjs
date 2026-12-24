@@ -1,6 +1,6 @@
 // Pages of more than one component: state in rows, handlers as props, context, live values, forms, layouts, navigation,
 // and what must never reach the page.
-import { app, serve, open, ask, rpc, check, same, done } from './lib.mjs';
+import { app, serve, open, ask, rpc, check, same, sleep, done } from './lib.mjs';
 
 const files = {
   'app/shop.clj': `(ns shop)
@@ -112,9 +112,32 @@ const files = {
       <button id="set" on-click={(when admin (set! open (boolean (:phone user))))} >set</button>
     </main>))
 `,
+  'ui/pages/address.lynclj': `(ns ui.pages.address)
+(defcomponent ^{:page "/address"} Address []
+  (let [id (state 7)
+        order (call (str "/api/orders/" id "?tab=" (page/query :tab "a")))
+        saved (call "/api/orders" {:method :post :lazy true :body {:id id :to-send [1 2]}})
+        lost (call "/api/orders/none" {:lazy true})
+        sum (count (:kind (:data order)))
+        file (call "/api/file" {:method :post :lazy true})
+        answer (state nil)]
+    <main>
+      <input id="file" type="file" on-change={(call! file {:text "a note" :paper (:file event)})} />
+      <p id="got">{(pr-str (or (:data file) (:error file)))} {(:progress file)}</p>
+      <p id="order">{(name (:status order))}: {(when-let [o (:data order)] (str (:id o) (:tab o) (:kind o) sum))}</p>
+      <button id="again" on-click={(set! id 8) (call! order)}>again</button>
+      <p id="saved">{(name (:status saved))} {(:code saved)} {(pr-str (:data saved))}</p>
+      <button id="save" on-click={(call! saved)}>save</button>
+      <button id="other" on-click={(set! answer (get-in (call! saved {:name "Tea" :kind :green :list #{1}}) [:got :name]))}>other</button>
+      <p id="answer">{answer}</p>
+      <button id="lose" on-click={(call! lost)}>lose</button>
+      <p id="lost">{(name (:status lost))} {(:code lost)} {(if (:error lost) "error" "no error")} {(str (:loading lost))}</p>
+    </main>))
+`,
   'ui/api/orders.lynclj': `(ns ui.api.orders)
 (defn ^{:get "/api/orders/{id}"} ^:public show-order [^long id request] {:id id :tab (http/query request :tab) :kind :order})
 (defn ^{:post "/api/orders"} ^:public create-order [request] (http/json {:got (http/body request)} 201))
+(defn ^{:post "/api/file"} ^:public take-file [^String text ^UploadedFile paper] {:text text :size (alength (.bytes paper)) :first (first (.bytes paper))})
 (defn ^{:get "/api/boss"} ^{:permission "boss"} boss-only [] {:ok true})
 `,
 };
@@ -189,6 +212,22 @@ for (const [admin, there] of [['0', false], ['1', true]]) {
   same((await ask(s, '/api/boss')).status === 200, false, 'an endpoint for somebody else');
   same((await rpc(s, 'fire', [1])).status === 200, false, 'a server function for somebody else');
   same((await rpc(s, 'plain-server-function', [])).status, 404, 'a function without ^:rpc is not there');
+}
+{
+  const drawn = (await ask(s, '/address?tab=q')).text;
+  check(drawn.includes('idle') && !drawn.includes('order7'), 'the server draws a call that hasn\'t been asked', drawn.slice(0, 600));
+  const p = await open(s, '/address?tab=q'); await sleep(300);
+  same(p.text('#order'), 'success: 7qorder5', 'the page asks the address, and what is computed from the answer follows');
+  same([p.text('#saved'), p.text('#lost')], ['idle 0 nil', 'idle 0 no error false'], 'a lazy one waits');
+  await p.click('#again'); await sleep(200); same(p.text('#order'), 'success: 8qorder5', 'call! asks again, with the state of now');
+  await p.click('#save'); await sleep(200); same(p.text('#saved'), 'success 201 {:got {:id 8, :to-send [1 2]}}', 'a body of its own, and JSON back as data');
+  await p.click('#other'); await sleep(200); same([p.text('#saved'), p.text('#answer')], ['success 201 {:got {:name "Tea", :kind "green", :list [1]}}', 'Tea'], 'call! sends another body and gives the answer');
+  await p.click('#lose'); await sleep(200); same(p.text('#lost'), 'error 400 error false', 'what the address refuses is state too');
+  const input = p.find('#file');
+  Object.defineProperty(input, 'files', { value: [new p.window.File(['hello'], 'a.txt', { type: 'text/plain' })] });
+  input.dispatchEvent(new p.window.Event('change', { bubbles: true })); await sleep(300);
+  same(p.text('#got'), '{:text "a note", :size 5, :first 104} 100', 'a file that somebody chose is sent as a file');
+  same(p.errors.filter(e => !/expected a valid long/.test(e)), [], 'without an error on the way');
 }
 await s.stop();
 done('pages');

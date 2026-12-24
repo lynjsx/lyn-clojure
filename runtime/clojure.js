@@ -725,6 +725,8 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     for (const m of s.matchAll(rx(a))) { out += s.slice(from, m.index) + (typeof b === 'string' ? template(b, m) : str1(callable(b)(groups(m)))); from = m.index + m[0].length; if (once) break; }
     return out + s.slice(from);
   };
+  /** (http/encode x), as URLEncoder's with %20 for a space */
+  const encode = (x) => encodeURIComponent(str1(x).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (c) => c.length > 1 ? c : '?')).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   const strFns = {
     'blank?': (s) => s === null || s === undefined || triml(s) === '', capitalize: (s) => { s = asText(s); return s.length < 2 ? s.toUpperCase() : s[0].toUpperCase() + s.slice(1).toLowerCase(); },
     'ends-with?': (s, x) => asText(s).endsWith(x), 'starts-with?': (s, x) => asText(s).startsWith(x), 'includes?': (s, x) => asText(s).includes(strOf(x)),
@@ -897,7 +899,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
       if (typeof at.checked === 'boolean') add('checked', at.checked);
       if (typeof at.name === 'string' && at.name) add('name', at.name);
       if (at.id) add('id', at.id);
-      if (at.files) { const fs = Array.from(at.files, (f) => map([kw('name'), f.name, kw('size'), f.size, kw('type'), f.type])); add('files', vec(fs)); add('file', fs[0]); }
+      if (at.files) { const fs = Array.from(at.files, (f) => { const m = map([kw('name'), f.name, kw('size'), f.size, kw('type'), f.type]); m.file = f; return m; }); add('files', vec(fs)); add('file', fs[0]); }
     }
     if (el && el.dataset) add('data', pour(EMPTY, Object.keys(el.dataset).filter((k) => !/^pe[A-Z]/.test(k)).map((k) => [kw(k.replace(/[A-Z]/g, (l) => '-' + l.toLowerCase())), el.dataset[k]])));
     if ('key' in e) { add('key', e.key); add('code', e.code); }
@@ -937,10 +939,52 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     return x;
   };
   const failure = (kind, message) => new CljError(kind, message === undefined ? null : message);
+  // --- (call "/address"): what an address answers, as a map that the page follows
+  const HASN = Object.prototype.hasOwnProperty;
+  /** JSON as Clojure's data, with keywords for names. */
+  function json(j) {
+    if (j === null || j === undefined) return null;
+    if (typeof j !== 'object') return j;
+    j = raw(j);
+    if (Array.isArray(j)) return vec(j.map(json));
+    return pour(EMPTY, Object.keys(j).map((k) => [kw(k), json(j[k])]));
+  }
+  /** The other way: names for keywords, and a file that somebody chose as itself. */
+  function plain(x) {
+    if (x === null || x === undefined || typeof x === 'string' || typeof x === 'boolean' || typeof x === 'number') return x === undefined ? null : x;
+    if (x instanceof Kw || x instanceof Sym) return x.s;
+    if (x instanceof Dbl) return x.n;
+    if (x instanceof Ratio) return num(x);
+    if (x instanceof Chr) return x.c;
+    if (x instanceof Uuid || typeof x === 'bigint') return String(x instanceof Uuid ? x.s : x);
+    if (x instanceof PMap) {
+      if (x.file) return x.file;
+      const kvs = x.entries().map(([k, v]) => [k instanceof Kw ? k.s : str1(k), plain(v)]);
+      if (typeof Blob === 'function' && kvs.some(([, v]) => v instanceof Blob)) { const f = new FormData(); for (const [k, v] of kvs) if (v !== null) f.append(k, v instanceof Blob ? v : typeof v === 'object' ? JSON.stringify(v) : String(v), ...(v instanceof Blob ? [v.name || 'file'] : [])); return f; }
+      const o = {}; for (const [k, v] of kvs) Object.defineProperty(o, k, { value: v, enumerable: true, configurable: true, writable: true }); return o;
+    }
+    if (isColl(x)) return [...each(x)].map(plain);
+    return fail('IllegalArgumentException', pr(x) + ' can\'t be sent');
+  }
+  const SLOTS = ['loading', 'status', 'data', 'error', 'errorData', 'code', 'progress'];
+  function asked(s, n) {
+    const [loading, status, data, error, more, code, progress] = SLOTS.map((k) => s[n + '$' + k]);
+    const errors = more && typeof more === 'object' && HASN.call(raw(more), 'errors') ? json(raw(more).errors) : null;
+    return map([kw('loading'), loading === true, kw('status'), kw(status || 'idle'), kw('data'), json(data), kw('error'), error === undefined ? null : error, kw('errors'), errors, kw('code'), code || 0, kw('progress'), progress || 0]);
+  }
+  /** (call! ...): asks again, with this body if there is one. */
+  async function ask(s, i, body) {
+    if (body === undefined || body === null) return json(await s.__call(i));
+    body = plain(body);
+    if (typeof body !== 'object') fail('IllegalArgumentException', 'call! sends a map, a vector or a file, not ' + pr(body));
+    return json(await s.__call(i, body));
+  }
+  const slots = (n) => Object.fromEntries(SLOTS.map((k) => [k, n + '$' + k]));
+
   const raising = (e) => (e instanceof Error ? e : new CljError('ClassCastException', pr(e) + ' can\'t be thrown: (throw (ex-info "..." {}))'));
   const noCase = (v) => fail('IllegalArgumentException', 'No matching clause: ' + str1(v));
 
-  const clj = { kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, now: (e) => { current = e; }, failure, noCase, c, str: strFns, sets, b, wire, read, pr };
+  const clj = { encode, asked, ask, slots, plain, kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, now: (e) => { current = e; }, failure, noCase, c, str: strFns, sets, b, wire, read, pr };
   global.__clj = clj;
   return clj;
 });

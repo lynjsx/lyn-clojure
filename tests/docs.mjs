@@ -20,6 +20,7 @@ function stdlib() {
   return ['| From | |', '| --- | --- |',
     `| \`clojure.core\` | ${list(set('core-fns', /\(def core-fns\s+\(set \(map symbol \(str\/split \(str\/trim "([^"]*)"/))} |`,
     `| \`clojure.string\` | ${list(set('string-fns'))} |`,
+    '| `lyn.http` | `encode` |',
     `| \`clojure.set\` | ${list(set('set-fns'))} |`,
     `| \`clojure.math\` | ${list(set('math-fns'))} |`,
     `| Java | ${list([...keys(table), ...keys(methods)])} |`,

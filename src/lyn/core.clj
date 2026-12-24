@@ -20,9 +20,17 @@
   [channel call] channel call (in-let "live"))
 
 (defn call
-  "A request to an address: (call \"/api/orders\")."
+  "What an address answers, as a map that the page follows: (call \"/api/orders\") is {:loading :status :data :error
+  :errors :code :progress}. The page asks when it is there, and again with call!; with {:lazy true} only then. Options:
+  :method, :body, :headers, :credentials."
   ([url] url (in-let "call"))
   ([url options] url options (in-let "call")))
+
+(defn call!
+  "Asks the address of a (call ...) of this component, in a handler, and gives what it answers: (call! saved {:name \"Tea\"})
+  sends JSON, (call! upload (:file event)) a file."
+  ([to] (call! to nil))
+  ([to body] to body (in-let "call!")))
 
 (defn raw-html
   "Text that is markup already and that you trust: nothing in it is escaped."

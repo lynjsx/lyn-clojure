@@ -59,6 +59,10 @@ const CASES = [
   ['an unknown alias', '(ns ui.pages.index)\n(defn f []\n  (dbb/query "x"))\n', 3, 'did you mean db'],
   ['a number that isn\'t one', '(ns ui.pages.index)\n(def x 12abc)\n', 2, '12abc'],
   ['a handler prop without a parameter', '(ns ui.pages.index)\n(defcomponent Badge [text] <b>{text}</b>)\n(defcomponent ^{:page "/"} Home []\n  (let [n (state 1)] <Badge text="a" on-pick={(set! n 2)} />))\n', 4, 'on-pick'],
+  ['call! where the page is drawn', comp('(let [t (call "/x")] <p>{(call! t)}</p>)'), 3, 'handler'],
+  ['call! with something else', comp('(let [t (state 1)] <p on-click={(call! t)}>{t}</p>)'), 3, 'name of a (call'],
+  ['call with an option that isn\'t one', comp('(let [t (call "/x" {:verb :post})] <p>{(:data t)}</p>)'), 3, ':verb'],
+  ['a change of what an address answers', comp('(let [t (call "/x")] <p on-click={(set! t 1)}>{(:data t)}</p>)'), 3, 'isn\'t state'],
 ];
 const only = process.argv[2];
 let i = 0;

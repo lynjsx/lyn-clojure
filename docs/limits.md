@@ -12,7 +12,6 @@ What is missing or different in 0.1.0.
 - `permission="..."` and `permitted?` are for what the server draws. Where the markup follows state, ask `permitted?` in the
   `let` at the top.
 - `{& map}` can't follow state: name the attributes.
-- An address can't be asked with state for its answer (`call` in other languages of Lyn). Use an `^:rpc` function.
 - There are no source maps: the browser's tools show JavaScript. `lynclj compile --js` shows it too.
 
 ## Time

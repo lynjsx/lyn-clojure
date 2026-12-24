@@ -55,7 +55,7 @@ The [guides](docs/README.md) begin with [Getting started](docs/getting-started.m
 | | |
 | --- | --- |
 | Works | Pages, components, state, context, live values, handlers, server functions, endpoints, layouts, sign-in and permissions, SQLite and migrations, queue, schedule, mail, storage, cache, the commands with `new`, `check` and `build`, ready-made components, Studio, Lyn Admin, a language server |
-| Missing | A VS Code extension, source maps, reading `deps.edn`, `call` (an address whose answer is state), transducers in the browser. [All limits](docs/limits.md) |
+| Missing | A VS Code extension, source maps, reading `deps.edn`, transducers in the browser. [All limits](docs/limits.md) |
 | Not tried | Windows, databases other than SQLite, Redis, S3 |
 
 The server part (routes, sessions, database, queue, Studio ...) is [Lyn Java](https://github.com/lynjsx/lyn-java)'s.

@@ -95,6 +95,37 @@ A handler can call a function with `^:rpc` as if it were local. What the functio
 The answer comes later, so a server function can't be called inside a function that is handed on, as in
 `(map #(ask %) xs)`. Use `doseq`, `loop` or `let`.
 
+## An address whose answer is state
+
+`(call "/address")` asks an address when the page is there. Its value is a map that the page follows:
+`:status` (`:idle`, `:loading`, `:success` or `:error`), `:loading`, `:data`, `:error`, `:errors`, `:code` and `:progress`.
+
+```clojure
+;; ui/pages/weather.lynclj
+(ns ui.pages.weather)
+
+(defn ^:public ^{:get "/api/weather/{city}"} weather [^String city] {:city city :degrees 21})
+(defn ^:public ^{:post "/api/notes"} add-note [request] (http/json {:saved (:text (http/body request))} 201))
+
+(defcomponent ^{:page "/weather"} Weather []
+  (let [city (state "Manila")
+        now (call (str "/api/weather/" (http/encode city)))
+        saved (call "/api/notes" {:method :post :lazy true})]
+    <main>
+      <input value={city} on-input={(set! city (:value event))} />
+      <button on-click={(call! now)}>Ask again</button>
+      <p>{(case (:status now) :success (str (:degrees (:data now)) " degrees") :error (:error now) "...")}</p>
+      <button on-click={(call! saved {:text city})}>{(if (= 201 (:code saved)) "Saved" "Save")}</button>
+    </main>))
+```
+
+- `http/encode` makes a value a piece of an address: without it `?` or `/` in the text would change the address.
+- `(call! now)` in a handler asks again, with the state of that moment, and gives the data. A change of state alone doesn't ask.
+- The options are `:method`, `:body`, `:headers`, `:credentials` and `:lazy`. With `{:lazy true}` only `call!` asks.
+- `(call! saved {...})` sends a map as JSON. If it holds a file, as in `{:paper (:file event)}`, it is sent as a form.
+- An older answer that arrives late is thrown away.
+- The page asks, so the server draws the first page with `:idle`. What the page needs at once belongs in the `let`.
+
 ## Handlers as props
 
 ```clojure

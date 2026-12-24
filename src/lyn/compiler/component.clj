@@ -495,7 +495,7 @@
         env (reduce (fn [e {n :name}] (assoc-in e [:locals n] {:k :server :id (gensym "prop")})) (base-env cx sc (:ns c)) (:params c))
         env (cond-> env (:all c) (assoc-in [:locals (:all c)] {:k :server :id (gensym "all")}))
         els (volatile! 0) spots (volatile! 0)
-        events (volatile! []) texts (volatile! []) attrs (volatile! []) blocks (volatile! []) page (volatile! []) contexts (volatile! [])
+        events (volatile! []) texts (volatile! []) attrs (volatile! []) blocks (volatile! []) page (volatile! []) contexts (volatile! []) calls (volatile! [])
         names (volatile! {})
         live (volatile! #{"clojure" "blocks"})
         state-name (fn [sym] (let [w (js/js-ident sym) i (get (vswap! names update w (fnil inc 0)) w)] (if (= 1 i) w (str w "$" i))))
@@ -577,7 +577,7 @@
             sig
             (let [_ (when-not (symbol? pattern) (fail (str "(" (first init) " ...) is bound to one name: [quantity (state 2)]") init))
                   sym (with-meta pattern nil)
-                  _ (when (js/moves? env (rest init)) (fail (str "`" sym "` begins with a value that follows other state. State begins with a value of the server; what follows from state is an ordinary value in let") init))
+                  _ (when (and (not= :call sig) (js/moves? env (rest init))) (fail (str "`" sym "` begins with a value that follows other state. State begins with a value of the server; what follows from state is an ordinary value in let") init))
                   n (state-name sym)
                   env2 (assoc-in env [:locals sym] {:k :state :js (str "s." n)})
                   args (rest init)]
@@ -596,7 +596,24 @@
                         (let [as (gensym "args__")]
                           [env2 (fn [] [as (plain cx env (vec (rest call)))
                                         pattern (list '.live 'lyn__ n (plain cx env channel) (str (.sym ^clojure.lang.Var v)) as (list 'clojure.core/apply (first call) as))])]))
-                (fail "call isn't there yet: ask an ^:rpc function in a handler" init)))
+                :call (let [[url options & more] args
+                            _ (when (or (empty? args) more (not (or (nil? options) (map? options)))) (fail "call has an address, and perhaps a map of options: (call \"/api/orders\" {:method :post :lazy true})" init))
+                            _ (when-let [k (first (remove #{:method :body :headers :lazy :credentials} (keys options)))] (fail (str "call has no option " (pr-str k) ": it has :method :body :headers :lazy :credentials") init))
+                            _ (when-not (contains? #{nil true false} (:lazy options)) (fail ":lazy is true or false" init))
+                            method (:method options)
+                            _ (when-not (or (nil? method) (and (or (keyword? method) (string? method)) (#{"get" "post" "put" "patch" "delete"} (str/lower-case (name method))))) (fail ":method is :get, :post, :put, :patch or :delete" init))
+                            j (js/fresh sc (name sym))
+                            i (count @calls)
+                            [rg e] (in-region env)
+                            part (fn [k js] (str k ": (s, p) => " js))]
+                        (js/uses-module! sc "call")
+                        (vswap! calls conj (str "{ " (str/join ", " (cond-> [(str "vars: $.slots(" (js/js-string n) ")") (part "url" (js/emit e url)) (str "lazy: " (true? (:lazy options)))]
+                                                                      method (conj (str "method: () => " (js/js-string (str/upper-case (name method)))))
+                                                                      (contains? options :body) (conj (part "body" (str "$.plain(" (js/emit e (:body options)) ")")))
+                                                                      (contains? options :headers) (conj (part "headers" (str "$.plain(" (js/emit e (:headers options)) ")")))
+                                                                      (contains? options :credentials) (conj (part "credentials" (js/emit e (:credentials options)))))) " }"))
+                        (js/part! sc (str "const " j " = (s, p) => __pe.d(s, " (js/js-string j) ", () => $.asked(s, " (js/js-string n) "));"))
+                        [(assoc-in env [:locals sym] {:k :derived :js j :asks i}) (fn [] (conj (ahead-forms rg) pattern (list '.asked 'lyn__ n)))])))
             (and (symbol? pattern) (seq? init) ('#{fn fn*} (first init)) (nil? (js/local env 'fn)))
             (let [sym (with-meta pattern nil)
                   i (fn-info env sym init)
@@ -654,6 +671,7 @@
             node (if alive? (list '.done 'lyn__ node (str/join "," modules)) node)
             defs (cond-> []
                    (seq @contexts) (conj (str "context: { " (str/join ", " @contexts) " }"))
+                   (seq @calls) (conj (str "calls: [" (str/join ", " @calls) "]"))
                    (seq @events) (conj (str "events: [" (str/join ",\n  " @events) "]"))
                    (seq @texts) (conj (str "texts: { " (str/join ",\n  " @texts) " }"))
                    (seq @attrs) (conj (str "attrs: [" (str/join ",\n  " @attrs) "]"))

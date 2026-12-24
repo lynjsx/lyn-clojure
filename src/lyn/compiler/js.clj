@@ -132,7 +132,7 @@
   [env form]
   (letfn [(look [x]
             (cond
-              (symbol? x) (if-let [l (local env x)] (boolean (:async? l)) (rpc-var? (resolved env x)))
+              (symbol? x) (if-let [l (local env x)] (boolean (:async? l)) (let [v (resolved env x)] (or (rpc-var? v) (= #'lyn.core/call! v))))
               (and (seq? x) (#{'fn 'fn* 'quote} (first x))) false
               (r/markup? x) false
               (r/exprs? x) (some look (:forms x))
@@ -432,6 +432,7 @@
           (:macro (meta v)) (fail (str sym " is a macro: it can't be handed on as a value") sym)
           (and (= "clojure.core" (namespace k)) (core-fns (symbol (name k)))) (str "$.c[" (js-string (name k)) "]")
           (and (= "clojure.string" (namespace k)) (string-fns (symbol (name k)))) (str "$.str[" (js-string (name k)) "]")
+          (= 'lyn.http/encode k) "$.encode"
           (and (= "clojure.set" (namespace k)) (set-fns (symbol (name k)))) (str "$.sets[" (js-string (name k)) "]")
           (and (= "clojure.math" (namespace k)) (math-fns (symbol (name k)))) (str "$.c.math_" (name k))
           (shared-var? v) (shared-name env v sym)
@@ -543,6 +544,12 @@
             (= "lyn.core" (namespace k))
             (case (name k)
               "permitted?" (if (= "true" (:permissions env)) "" (fail "permitted? is known on the server: ask it in the let at the top of the component" form))
+              "call!" (let [[to & body] args l (when (symbol? to) (local env to))]
+                        (when-not (:handler? env) (fail "(call! ...) belongs in a handler; a (call ...) without :lazy asks by itself when the page is there" form))
+                        (when-not (:asks l) (fail "call! has the name of a (call ...) of this component, and perhaps what is sent: (call! saved {:name \"Tea\"})" form))
+                        (when (next body) (fail "call! sends one value: put several in a map" form))
+                        (when-not (:may-wait? env) (fail "call! waits for an answer: it can't be called inside a function that is handed on. Use doseq, loop or let" form))
+                        (str "(await $.ask(s, " (:asks l) (when (seq body) (str ", " (emit env (first body)))) "))"))
               ("state" "live" "context" "call") (fail (str f " belongs in the let at the top of a component") form)
               (fail (str f " runs on the server only") form))
             :else (let [js (symbol-js env f)] (check-arity v form n) (if (shared-var? v) (str js "(" (args-js env args) ")") (str "$.call(" js (when (seq args) ", ") (args-js env args) ")"))))))

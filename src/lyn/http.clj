@@ -2,6 +2,8 @@
   "Requests and answers of endpoints. In .lynclj files it is there as `http`."
   (:import (dev.lyn.clojure Wire) (dev.lyn.http LynRequest LynResponse)))
 (set! *warn-on-reflection* true)
+(defn encode "A value as a piece of an address, in the browser too: (str \"/api/weather/\" (http/encode city))." [x]
+  (-> (java.net.URLEncoder/encode (str x) "UTF-8") (.replace "+" "%20") (.replace "%7E" "~") (.replace "*" "%2A")))
 (defn header "A header of a request, or nil." [^LynRequest request name] (.header request name))
 (defn body "The JSON or the form of a request as a map." [^LynRequest request] (Wire/own (if (.isJson request) (.json request) (.form request))))
 (defn text "The body of a request as text." [^LynRequest request] (.rawBody request))

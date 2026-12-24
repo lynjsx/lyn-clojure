@@ -15,7 +15,8 @@
 
 ## Rules that are easy to get wrong
 - Component names begin with a capital letter, are unique in the app and need no `:require`
-- Only `(state x)`, `(context :name x)` and `(live :channel (rpc-call))` in the `let` at the top of a component are reactive, and values computed from them. They read as plain values: no `@`. An atom isn't reactive
+- `(call "/api/x" {:method :post :lazy true})` in the same `let` is a map `{:status :loading :data :error :errors :code :progress}` of what an address answers; `(call! name)` or `(call! name {:a 1})` in a handler asks (again)
+- Only `(state x)`, `(context :name x)`, `(call "/address")` and `(live :channel (rpc-call))` in the `let` at the top of a component are reactive, and values computed from them. They read as plain values: no `@`. An atom isn't reactive
 - `(set! name value)` changes state, only in handlers and in functions of the `let` that handlers call
 - A handler is code: `on-click={(set! n (inc n))}`, `on-input={(set! text (:value event))}`, `on-submit={(save)}`. `event` is a map: `:value :checked :key :code :x :y :data :form :files`
 - Markup is a form: `(if a <b>x</b> nil)`, `(for [i items] <li key={(:id i)}>{(:name i)}</li>)`; `{ }` holds one form

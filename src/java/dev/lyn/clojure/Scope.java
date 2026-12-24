@@ -63,6 +63,14 @@ public final class Scope {
         return value;
     }
 
+    /** (call "/address"): nothing is asked on the server; the page does it. */
+    public Object asked(String n) {
+        state.put(n + "$loading", false); state.put(n + "$status", "idle"); state.put(n + "$data", null); state.put(n + "$error", null);
+        state.put(n + "$errorData", null); state.put(n + "$code", 0L); state.put(n + "$progress", 0L);
+        return RT.map(k("loading"), false, k("status"), k("idle"), k("data"), null, k("error"), null, k("errors"), null, k("code"), 0L, k("progress"), 0L);
+    }
+    private static Keyword k(String n) { return Keyword.intern(n); }
+
     /** Something of the server's that the browser part reads. */
     public Object cap(String key, Object v) { props.put(key, inside ? null : wire("`" + key + "`", v)); return null; }
 
