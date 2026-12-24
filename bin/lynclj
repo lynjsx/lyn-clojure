@@ -23,5 +23,12 @@ APP=.
 for A in "$@"; do if [ -f "$A/lyn.json" ]; then APP="$A"; break; fi; done
 LIBS=""
 for J in "$APP"/lib/*.jar; do [ -f "$J" ] && LIBS="$LIBS:$J"; done
+# Without a UTF-8 locale Java on Linux can't open files such as public/grüße.txt
+if [ "$(uname -s)" = Linux ]; then
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]8*|*[Uu][Tt][Ff]-8*) ;;
+    *) if [ -n "${LC_ALL:-}" ]; then LC_ALL=C.UTF-8; export LC_ALL; else LC_CTYPE=C.UTF-8; export LC_CTYPE; fi ;;
+  esac
+fi
 exec "$JAVA" ${LYNCLJ_JAVA_OPTS:--Xmx768m} -XX:+UseSerialGC -XX:SoftRefLRUPolicyMSPerMB=20 -Xshare:auto -Dlynclj.home="$HOME_DIR" \
   -cp "$HOME_DIR/build/lynclj.jar$JARS$LIBS${LYNCLJ_CLASSPATH:+:$LYNCLJ_CLASSPATH}" dev.lyn.clojure.Main "$@"

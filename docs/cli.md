@@ -78,4 +78,7 @@ APP_ENV=production APP_KEY=... java -jar dist/app.jar --port=8080
 Java 17 runtime. Clojure's own compiler is part of `clojure.core`, so that is there. `java -jar dist/app.jar migrate` runs the
 migrations there, and `queue:work` and `schedule:run` work the same way.
 
+On Linux, a server without a UTF-8 locale needs `LC_ALL=C.UTF-8` before `java -jar` when files of `public/` have names such as
+`grüße.txt`: Java can't open them otherwise. (The command `lynclj` sets it itself.)
+
 Put a proxy in front that does HTTPS, such as Caddy or nginx.
