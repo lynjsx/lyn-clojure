@@ -1,0 +1,30 @@
+(ns ui.components.virtual-list)
+
+;; VirtualList: a long list that scrolls smoothly, because only the rows that can be seen, and a few more, are in the page.
+;;
+;; :rows        the records, each a map; :id makes keys stable
+;; :columns     a column's key and its heading, in the order they are shown: [[:name "Name"] [:city "City"]]
+;; :row-height  the height of a row in pixels
+;; :height      the height of what scrolls in pixels
+;; :overscan    rows that are drawn above and below what can be seen
+(defcomponent VirtualList [{:keys [rows columns row-height height overscan search-placeholder] :or {row-height 40 height 460 overscan 6 search-placeholder "Filter rows..."}}]
+  (let [top (state 0)
+        search (state "")
+        needle (str/lower-case (str/trim search))
+        found (filter (fn [row] (or (= "" needle) (some (fn [[key]] (str/includes? (str/lower-case (str (get row key))) needle)) columns))) rows)
+        before (max 0 (min (dec (count found)) (- (quot top row-height) overscan)))
+        shown (take (+ (quot height row-height) (* 2 overscan) 1) (drop before found))
+        line (str "display:grid;grid-template-columns:repeat(" (count columns) ",minmax(0,1fr));gap:12px;align-items:center;padding:0 14px")]
+    <section style="font:13px/1.4 ui-sans-serif,system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
+        <input type="search" value={search} placeholder={search-placeholder} aria-label={search-placeholder} on-input={(set! search (:value event)) (set! top 0)} style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit" />
+        <span style="color:#64748b"><strong>{(count found)}</strong> rows</span>
+      </div>
+      <div style={(str line ";height:36px;font-weight:600;color:#475569;border-bottom:1px solid #e2e8f0")}>{(for [[key label] columns] <span key={key}>{label}</span>)}</div>
+      <div class="virtual-rows" on-scroll={(set! top (:scroll-top event))} style={(str "height:" height "px;overflow-y:auto")}>
+        <div style={(str "height:" (* (count found) row-height) "px;padding-top:" (* before row-height) "px;box-sizing:border-box")}>
+          {(for [{:keys [id] :as row} shown]
+             <div key={id} class="virtual-row" style={(str line ";height:" row-height "px;border-bottom:1px solid #f1f5f9")}>{(for [[key] columns] <span key={key}>{(str (get row key))}</span>)}</div>)}
+        </div>
+      </div>
+    </section>))

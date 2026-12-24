@@ -75,6 +75,7 @@
 (defn- error-of
   "Any exception of a file's compilation as {:message :file :line :col}."
   [unit ^Throwable t]
+  (when (System/getenv "LYNCLJ_TRACE") (.printStackTrace t))
   (let [d (ex-data t)]
     (if (:lyn/error d)
       {:message (ex-message t) :file (or (:file d) (:file unit)) :line (or (:line d) 1) :col (or (:col d) 1)}
@@ -331,7 +332,7 @@
                                                   (list 'fn* [] f) f)]
                                           (run-forms (:ns unit) (:display unit) [f])
                                           (when (and check? (defn? form))
-                                            (let [d (def-parts form) v (ns-resolve (the-ns (:ns unit)) (:name d))]
+                                            (let [d (def-parts (without-tags form)) v (ns-resolve (the-ns (:ns unit)) (:name d))]
                                               (alter-meta! v merge (:meta d) {:arglists (map first (:sigs d)) :name (:name d) :ns (the-ns (:ns unit))})))))))
                      (:forms unit)))))))
 

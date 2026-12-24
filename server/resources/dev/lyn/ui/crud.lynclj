@@ -1,0 +1,152 @@
+(ns @NS@)
+
+;; The columns that the page shows and asks for. :rule is what a value has to be (see the guide, Forms)
+(def fields
+  [@FIELDS@])
+@LEFT_OUT@
+(defn- value-of
+  "What the database gets for a field: a text of the form as the kind that the column has."
+  [{:keys [name kind rule]} input]
+  (let [text (str/trim (str (get input name)))]
+    (case kind
+      :bool (= "true" text)
+      :int (parse-long text)
+      :float (parse-double text)
+      (if (and (= "" text) (not (str/includes? rule "required"))) nil text))))
+
+(defn ^:rpc @GUARD@ list-@MANY@
+  "One page of @TABLE@: the rows that contain the search text, sorted by a column of the table."
+  [^String search sort-by ^boolean down ^long page]
+  (let [by (if (some #{sort-by} (map :name fields)) (name sort-by) "id")
+        texts (keep #(when (#{:text :long-text :email} (:kind %)) (str (name (:name %)) " LIKE ?")) fields)
+        found (if (seq texts) (str "(" (str/join " OR " texts) ")") "1 = 1")
+        words (repeat (count texts) (str "%" (str/trim search) "%"))
+        total (apply db/value (str "SELECT count(*) FROM @TABLE@ WHERE " found) words)
+        last-page (max 1 (quot (+ total @PER_PAGE@ -1) @PER_PAGE@))
+        page (max 1 (min last-page page))]
+    {:total total :page page :last-page last-page
+     :items (apply db/query (str "SELECT id, " (str/join ", " (map (comp name :name) fields)) " FROM @TABLE@ WHERE " found
+                                 " ORDER BY " by (if down " DESC" " ASC") " LIMIT @PER_PAGE@ OFFSET " (* @PER_PAGE@ (dec page))) words)}))
+
+(defn ^:rpc @GUARD@ ^{:rate-limit [60]} save-@ONE@
+  "Makes a row, or changes the one whose id is given."
+  [id input]
+  (validate input (into {} (map (juxt :name :rule)) fields))
+  (let [row (into {} (for [f fields] [(:name f) (value-of f input)]))]
+    (if (int? id)
+      (when (zero? (db/update! :@TABLE@ {:id id} row)) (fail! 404 "This row is gone, or the database didn't take the change."))
+      (db/insert! :@TABLE@ row))
+    nil))
+
+(defn ^:rpc @GUARD@ ^{:rate-limit [30]} delete-@ONE@ [^long id]
+  (when (zero? (db/delete! :@TABLE@ {:id id})) (fail! 404 "This row is gone, or the database keeps it.")))
+
+(defcomponent @ROUTE@@PAGE_GUARD@@PAGE@ []
+  (page/title! "@PLURAL@")
+  (let [rows (state (list-@MANY@ "" :id true 1))
+        search (state "")
+        sorted (state :id)
+        down (state true)
+        open (state false)
+        draft (state {})
+        problems (state {})
+@TOP_STATE@        load-page (fn [page]
+                    (try (set! rows (list-@MANY@ search sorted down page))
+                         (catch Exception e (set! problems {:page (ex-message e)}))))
+        sort-on (fn [key]
+                  (set! down (and (= sorted key) (not down)))
+                  (set! sorted key)
+                  (load-page 1))
+        edit (fn [row] (set! draft row) (set! problems {}) (set! open true))
+        save (fn []
+               (try (save-@ONE@ (:id draft) (dissoc draft :id))
+                    (set! open false)
+                    (load-page (if (:id draft) (:page rows) 1))
+                    (catch Exception e (set! problems (or (:errors (ex-data e)) {:page (ex-message e)})))))
+        remove-row (fn [id]
+                     (when (browser/confirm "Delete this row?")
+                       (try (delete-@ONE@ id)
+                            (load-page (:page rows))
+                            (catch Exception e (set! problems {:page (ex-message e)})))))
+        shown (fn [value] (cond (true? value) "yes" (false? value) "" :else (str value)))
+        small "padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
+        strong "padding:7px 12px;border:none;border-radius:6px;background:#10b981;color:#fff;font-weight:600;cursor:pointer"
+        field "padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff"]
+    <main style="max-width:1040px;margin:32px auto;padding:0 16px;font:14px/1.5 ui-sans-serif,system-ui,sans-serif">
+      <section style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
+          <h1 style="margin:0;font-size:18px">@PLURAL@</h1>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="search" value={search} placeholder="Search" aria-label="Search" on-input={(set! search (:value event)) (load-page 1)} style={field} />
+            <button type="button" class="new" on-click={(edit {})} style={strong}>New</button>
+          </div>
+        </div>
+        {(when (:page problems) <p role="alert" style="color:#dc2626;margin:0;padding:10px 16px">{(:page problems)}</p>)}
+        {(when open
+           <form on-submit={(save)} style="padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f0fdf4">
+             <strong>{(if (:id draft) (str "Change #" (:id draft)) "New")}</strong>
+             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0 12px">
+               {(for [{:keys [name label kind]} fields]
+                  <label key={name} style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#334155">
+                    <span>{label}</span>
+                    {(case kind
+                       :bool <input type="checkbox" checked={(boolean (get draft name))} on-change={(set! draft (assoc draft name (:checked event)))} />
+                       :long-text <textarea rows="3" value={(str (get draft name))} on-input={(set! draft (assoc draft name (:value event)))} style={field} />
+                       <input type={(if (= kind :email) "email" "text")} value={(str (get draft name))} on-input={(set! draft (assoc draft name (:value event)))} style={field} />)}
+                    {(when (get problems name) <small style="color:#dc2626">{(get problems name)}</small>)}
+                  </label>)}
+             </div>
+             <button style={strong}>Save</button>{" "}
+             <button type="button" on-click={(set! open false)} style={small}>Cancel</button>
+           </form>)}
+@BODY@
+      </section>
+    </main>))
+;;@@ table
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead>
+            <tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
+              {(for [{:keys [name label]} (cons {:name :id :label "Id"} fields)]
+                 <th key={name} on-click={(sort-on name)} style="padding:10px 14px;text-align:left;cursor:pointer;color:#475569">{label}{(cond (not= sorted name) "" down " ▼" :else " ▲")}</th>)}
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {(for [{:keys [id] :as row} (:items rows)]
+               <tr key={id} style="border-bottom:1px solid #f1f5f9">
+                 <td style="padding:10px 14px">{id}</td>
+                 {(for [{:keys [name]} fields] <td key={name} style="padding:10px 14px">{(shown (get row name))}</td>)}
+                 <td style="padding:10px 14px;text-align:right;white-space:nowrap">
+                   <button type="button" class="edit" on-click={(edit row)} style={small}>Edit</button>{" "}
+                   <button type="button" class="delete" on-click={(remove-row id)} style={small}>Delete</button>
+                 </td>
+               </tr>)}
+            {(when (empty? (:items rows)) <tr><td colspan={(+ 2 (count fields))} style="padding:24px;text-align:center;color:#64748b">No rows.</td></tr>)}
+          </tbody>
+        </table>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;background:#f8fafc;font-size:13px">
+          <span style="color:#64748b"><strong>{(:total rows)}</strong> rows</span>
+          <span>
+            <button type="button" disabled={(<= (:page rows) 1)} on-click={(load-page (dec (:page rows)))} style={small}>Prev</button>
+            {" "}Page <strong>{(:page rows)}</strong> / {(:last-page rows)}{" "}
+            <button type="button" disabled={(>= (:page rows) (:last-page rows))} on-click={(load-page (inc (:page rows)))} style={small}>Next</button>
+          </span>
+        </div>
+;;@@ virtual
+        <div style="display:flex;gap:8px;padding:8px 14px;background:#f8fafc;border-bottom:1px solid #e2e8f0">
+          {(for [{:keys [name label]} (cons {:name :id :label "Id"} fields)]
+             <button key={name} type="button" on-click={(sort-on name)} style={small}>{label}{(cond (not= sorted name) "" down " ▼" :else " ▲")}</button>)}
+        </div>
+        <div class="rows" on-scroll={(set! top (quot (:scroll-top event) @ROW@))} style="height:460px;overflow-y:auto">
+          <div style={(str "height:" (* @ROW@ (count (:items rows))) "px;padding-top:" (* @ROW@ (max 0 (- top 5))) "px;box-sizing:border-box")}>
+            {(for [{:keys [id] :as row} (take @WINDOW@ (drop (max 0 (- top 5)) (:items rows)))]
+               <div key={id} style="display:flex;gap:14px;align-items:center;height:@ROW@px;padding:0 14px;border-bottom:1px solid #f1f5f9">
+                 <span>{id}</span>{(for [{:keys [name]} fields] <span key={name}>{(shown (get row name))}</span>)}
+                 <span style="margin-left:auto">
+                   <button type="button" class="edit" on-click={(edit row)} style={small}>Edit</button>{" "}
+                   <button type="button" class="delete" on-click={(remove-row id)} style={small}>Delete</button>
+                 </span>
+               </div>)}
+          </div>
+        </div>
+        <p style="margin:0;padding:10px 16px;color:#64748b"><strong>{(:total rows)}</strong> rows</p>

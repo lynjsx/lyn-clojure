@@ -1,0 +1,74 @@
+(ns ui.components.crud-panel)
+
+;; CrudPanel: make, change and delete records in the browser, with a search, pages and a form that asks for what is
+;; needed. For prototypes: nothing is kept. `lynclj ui:crud Name` writes a page that keeps its rows in the database.
+;;
+;; :title     the heading
+;; :columns   a column's key and its heading, in the order they are shown: [[:name "Name"] [:city "City"]]
+;; :required  the keys that can't be empty: #{:name}
+;; :initial   the records at first, each a map with an :id
+;; :per-page  records on a page
+(defcomponent CrudPanel [{:keys [title columns required initial per-page] :or {required #{} initial [] per-page 10}}]
+  (let [rows (state (vec initial))
+        next-id (state (inc (reduce max 0 (filter number? (map :id initial)))))
+        search (state "")
+        page (state 1)
+        open (state false)
+        draft (state {})
+        problem (state nil)
+        needle (str/lower-case (str/trim search))
+        found (filter (fn [row] (or (= "" needle) (some (fn [[key]] (str/includes? (str/lower-case (str (get row key))) needle)) columns))) rows)
+        end (max 1 (quot (+ (count found) per-page -1) per-page))
+        here (max 1 (min end page))
+        small "padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer"
+        strong "padding:7px 12px;border:none;border-radius:6px;background:#10b981;color:#fff;font-weight:600;cursor:pointer"
+        edit (fn [row] (set! draft row) (set! problem nil) (set! open true))
+        save (fn []
+               (let [missing (some (fn [[key label]] (when (and (contains? required key) (str/blank? (str (get draft key)))) label)) columns)
+                     id (:id draft)]
+                 (cond
+                   missing (set! problem (str missing " is required."))
+                   id (do (set! rows (mapv #(if (= id (:id %)) draft %) rows)) (set! open false))
+                   :else (do (set! rows (conj rows (assoc draft :id next-id))) (set! next-id (inc next-id)) (set! open false)))))]
+    <section style="font:14px/1.5 ui-sans-serif,system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;color:#0f172a">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">
+        <strong style="font-size:16px">{title}</strong>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="search" value={search} placeholder="Search..." aria-label="Search" on-input={(set! search (:value event)) (set! page 1)} style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit" />
+          <button type="button" class="new" on-click={(edit {})} style={strong}>+ New</button>
+        </div>
+      </div>
+      {(when open
+         <form on-submit={(save)} style="padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f0fdf4">
+           <strong>{(if (:id draft) (str "Edit #" (:id draft)) "New")}</strong>
+           {(when problem <p role="alert" style="color:#dc2626;margin:0 0 8px;font-size:13px">{problem}</p>)}
+           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0 12px">
+             {(for [[key label] columns]
+                <label key={key} style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#334155">
+                  <span>{label}</span>
+                  <input name={(name key)} value={(str (get draft key))} on-input={(set! draft (assoc draft key (:value event)))} style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px inherit;background:#fff" />
+                </label>)}
+           </div>
+           <button style={strong}>Save</button>{" "}
+           <button type="button" on-click={(set! open false)} style={small}>Cancel</button>
+         </form>)}
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0">{(for [[key label] columns] <th key={key} style="padding:10px 14px;text-align:left;color:#475569">{label}</th>)}<th></th></tr></thead>
+        <tbody>
+          {(for [{:keys [id] :as row} (take per-page (drop (* per-page (dec here)) found))]
+             <tr key={id} style="border-bottom:1px solid #f1f5f9">
+               {(for [[key] columns] <td key={key} style="padding:10px 14px">{(str (get row key))}</td>)}
+               <td style="padding:10px 14px;text-align:right">
+                 <button type="button" class="edit" on-click={(edit row)} style={small}>Edit</button>{" "}
+                 <button type="button" class="delete" on-click={(when (browser/confirm "Delete this record?") (set! rows (filterv #(not= id (:id %)) rows)))} style={small}>Delete</button>
+               </td>
+             </tr>)}
+          {(when (empty? found) <tr><td colspan={(inc (count columns))} style="padding:24px;text-align:center;color:#64748b">No records.</td></tr>)}
+        </tbody>
+      </table>
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:13px">
+        <button type="button" disabled={(<= here 1)} on-click={(set! page (dec here))} style={small}>Prev</button>
+        <span>Page <strong>{here}</strong> / {end}</span>
+        <button type="button" disabled={(>= here end)} on-click={(set! page (inc here))} style={small}>Next</button>
+      </div>
+    </section>))

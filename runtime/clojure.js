@@ -884,7 +884,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
 
   // --- events: (:value event), (:key event) ...
   let current = null;
-  const PROPS = ['value', 'checked', 'key', 'code', 'shift', 'ctrl', 'alt', 'meta', 'x', 'y', 'name', 'id', 'type', 'form', 'data', 'file', 'files'];
+  const PROPS = ['value', 'checked', 'key', 'code', 'shift', 'ctrl', 'alt', 'meta', 'x', 'y', 'name', 'id', 'type', 'form', 'data', 'file', 'files', 'scroll-top'];
   function event(e) {
     current = e;
     const el = e.currentTarget && e.currentTarget.nodeType === 1 && e.currentTarget !== document ? e.currentTarget : e.target;
@@ -902,6 +902,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     if (el && el.dataset) add('data', pour(EMPTY, Object.keys(el.dataset).filter((k) => !/^pe[A-Z]/.test(k)).map((k) => [kw(k.replace(/[A-Z]/g, (l) => '-' + l.toLowerCase())), el.dataset[k]])));
     if ('key' in e) { add('key', e.key); add('code', e.code); }
     if ('shiftKey' in e) { add('shift', e.shiftKey); add('ctrl', e.ctrlKey); add('alt', e.altKey); add('meta', e.metaKey); }
+    if (e.type === 'scroll' && e.currentTarget) add('scroll-top', Math.round(e.currentTarget.scrollTop || 0));
     if ('clientX' in e) { add('x', Math.trunc(e.clientX)); add('y', Math.trunc(e.clientY)); }
     const f = el && (el.tagName === 'FORM' ? el : el.closest ? el.closest('form') : null);
     if (f) { const got = new Map(); for (const [k, v] of new FormData(f)) if (typeof v === 'string') got.set(k, got.has(k) ? vec([...(got.get(k) instanceof Vec ? got.get(k) : [got.get(k)]), v]) : v); add('form', pour(EMPTY, [...got].map(([k, v]) => [kw(k), v]))); }

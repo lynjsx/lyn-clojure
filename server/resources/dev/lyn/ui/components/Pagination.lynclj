@@ -1,0 +1,32 @@
+(ns ui.components.pagination)
+
+;; Pagination: a page bar with two pages on either side of the current one, Prev/Next and what is shown of how many.
+;; Links that the server writes, so it needs no JavaScript.
+;;
+;; :page       the current page, from 1 (kept within 1..last-page)
+;; :last-page  the number of pages
+;; :total      how many records there are
+;; :per-page   records on a page
+;; :base-url   what the page's number is put behind, such as "/posts?page="
+(defcomponent Pagination [{:keys [page last-page total per-page base-url] :or {per-page 20 base-url "?page="}}]
+  (let [end (max 1 last-page)
+        here (max 1 (min end page))
+        from (if (zero? total) 0 (inc (* per-page (dec here))))
+        start (max 1 (- here 2))
+        stop (min end (+ here 2))
+        to (fn [n] (str base-url n))
+        link "padding:6px 10px;border:1px solid #cbd5e1;border-radius:6px;text-decoration:none;color:inherit"
+        off "padding:6px 10px;border:1px solid #e2e8f0;border-radius:6px;color:#94a3b8"
+        current "padding:6px 10px;border:1px solid #10b981;background:#10b981;color:#fff;border-radius:6px;text-decoration:none;font-weight:600"]
+    <nav aria-label="Pagination" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;font:13px/1.4 ui-sans-serif,system-ui,sans-serif">
+      <span style="color:#64748b">Showing <strong>{from}</strong>–<strong>{(min total (* here per-page))}</strong> of <strong>{total}</strong></span>
+      <div style="display:flex;align-items:center;gap:6px">
+        {(if (> here 1) <a href={(to (dec here))} rel="prev" style={link}>Prev</a> <span style={off}>Prev</span>)}
+        {(when (> start 1) <a href={(to 1)} style={link}>1</a>)}
+        {(when (> start 2) <span style="padding:0 4px;color:#94a3b8">…</span>)}
+        {(for [n (range start (inc stop))] <a href={(to n)} aria-current={(when (= n here) "page")} style={(if (= n here) current link)}>{n}</a>)}
+        {(when (< stop (dec end)) <span style="padding:0 4px;color:#94a3b8">…</span>)}
+        {(when (< stop end) <a href={(to end)} style={link}>{end}</a>)}
+        {(if (< here end) <a href={(to (inc here))} rel="next" style={link}>Next</a> <span style={off}>Next</span>)}
+      </div>
+    </nav>))
