@@ -15,7 +15,7 @@ CLOJURE_SOURCES := $(shell find src/lyn -name '*.clj')
 RESOURCES := $(shell find server/resources src/resources runtime/dist -type f)
 
 # One suite: make test-core. They need Node and jsdom: npm ci
-SUITES := $(patsubst tests/%.mjs,%,$(filter-out tests/lib.mjs,$(wildcard tests/*.mjs)))
+SUITES := $(patsubst tests/%.mjs,%,$(filter-out tests/lib.mjs tests/shapes.mjs,$(wildcard tests/*.mjs)))
 
 .PHONY: all test clean runtime $(SUITES:%=test-%)
 all: build/lynclj.jar

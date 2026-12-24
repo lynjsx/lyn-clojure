@@ -90,7 +90,7 @@ public final class LynCli {
         LynApp app = loadApp(dir, err);
         if (app == null) return 1;
         if (!LynDb.hasConnection(conn)) {
-            err.println("No database connection '" + conn + "': set \"database\" in lyn.json, or call LynDb.connect(...) or LynDb.register(...) in app/setup.clj");
+            err.println("No database connection '" + conn + "': set \"database\" in lyn.json, or call (db/connect! ...) in app/setup.clj");
             return 1;
         }
         Map<String, LynDb.Migration> all = app.project().migrations();
@@ -179,7 +179,7 @@ public final class LynCli {
             }
             for (String name : start) {
                 if (!servicesOf(app.project()).containsKey(name)) {
-                    err.println("--split: no function has @Service(\"" + name + "\"). Services here: " + servicesOf(app.project()).keySet());
+                    err.println("--split: no function has ^{:service \"" + name + "\"}. Services here: " + servicesOf(app.project()).keySet());
                     return 1;
                 }
             }
@@ -194,7 +194,7 @@ public final class LynCli {
                     return 1;
                 }
             } else if (splitSpec.equals("*")) {
-                out.println("  --split: the app has no @Service(\"...\") functions, running as one process");
+                out.println("  --split: the app has no functions with ^{:service \"...\"}, running as one process");
             }
             out.println("  Split services: " + LynService.services());
         }
@@ -274,7 +274,7 @@ public final class LynCli {
             out.println(LynJson.stringify(Java8.linkedMap("services", plan)));
             return 0;
         }
-        if (plan.isEmpty()) out.println("No @Service(\"...\") functions: everything runs in one process");
+        if (plan.isEmpty()) out.println("No functions with ^{:service \"...\"}: everything runs in one process");
         for (Map.Entry<String, List<String>> e : plan.entrySet()) {
             out.println(e.getKey() + ":");
             for (String fn : e.getValue()) {

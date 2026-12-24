@@ -904,9 +904,9 @@ public final class LynProject {
         for (CompiledFile cf : compiled.values()) {
             for (FnDef fn : cf.analysis().functions()) {
                 if (fn.route == null || !browserCalls.contains(fn.name) || plain.contains(fn.name)) continue;
-                throw new CompileError("Browser code calls " + fn.name + "(), which has @Route(\"" + fn.route.path() + "\"): an endpoint "
-                    + "is reached at its route only, never through /_lyn/rpc. Fetch it with call(\"" + fn.route.path() + "\"), or "
-                    + "put the work in a public function without @Route", cf.file(), Math.max(1, fn.line), 1);
+                throw new CompileError("Browser code calls (" + fn.name + "), which has the address \"" + fn.route.path() + "\": an endpoint "
+                    + "is reached at its route only, never through /_lyn/rpc. Put the "
+                    + "work in a function with ^:rpc and without an address", cf.file(), Math.max(1, fn.line), 1);
             }
         }
     }
@@ -920,7 +920,7 @@ public final class LynProject {
         if (dev.lyn.ui.UiKit.find(name) != null) {
             return msg + " It is a built-in UI component: run `lynclj ui:add " + name + "` to add it to ui/components/.";
         }
-        return msg + " Define it as `fun " + name + "(...): LynNode` in a .lynclj file under ui/, or check the spelling.";
+        return msg + " Define it with (defcomponent " + name + " [...] ...) in a .lynclj file under ui/, or check the spelling.";
     }
 
     private static final Pattern PACKAGE_DECL = Pattern.compile("(?m)^\\s*package\\s+([\\w.`]+)");
@@ -970,24 +970,24 @@ public final class LynProject {
                 places.putIfAbsent("<" + cd.name + ">", displayPath(p) + ":" + cd.line);
                 boolean routed = cd.route != null || (pagesDir != null && p.startsWith(pagesDir) && i == cds.size() - 1 && (!anyRoute || SourceFile.withoutExtension(p.getFileName().toString()).equals("layout")));
                 if (!cd.middleware.isEmpty() && !routed) {
-                    errors.add(new CompileError("@Middleware has no effect on " + cd.name + ", which is neither a page nor a layout: put it on the page", cf.file(), cd.line, 1));
+                    errors.add(new CompileError(":middleware has no effect on " + cd.name + ", which is neither a page nor a layout: put it on the page", cf.file(), cd.line, 1));
                 }
                 if (cd.rateLimit != null && !routed) {
-                    errors.add(new CompileError("@RateLimit has no effect on " + cd.name + ", which is neither a page nor a layout: put it on the page", cf.file(), cd.line, 1));
+                    errors.add(new CompileError(":rate-limit has no effect on " + cd.name + ", which is neither a page nor a layout: put it on the page", cf.file(), cd.line, 1));
                 }
             }
             Map<String, FnDef> fns = new HashMap<>();
             for (FnDef fn : cf.analysis().functions()) {
                 String guards = guardsOf(fn.auth, fn.permissions, fn.rateLimit);
                 if (fn.isPrivate && !fn.middleware.isEmpty() && fn.route == null && fn.admin == null) {
-                    errors.add(new CompileError("@Middleware on " + fn.name + "() never runs: it is private, so only your server code calls it, and middleware runs on requests", cf.file(), fn.line, 1));
+                    errors.add(new CompileError(":middleware on (" + fn.name + ") never runs: it isn't ^:rpc and has no address, so only your server code calls it, and middleware runs on requests", cf.file(), fn.line, 1));
                 }
                 if (fn.isPrivate && !guards.isEmpty() && fn.route == null && fn.admin == null) {
-                    errors.add(new CompileError("The guard on " + fn.name + "() never runs: it is private, so only your server code calls it, and guards apply to requests. Put it on the public function, or check LynAuth.can(...) inside", cf.file(), fn.line, 1));
+                    errors.add(new CompileError("The guard on (" + fn.name + ") never runs: it isn't ^:rpc and has no address, so only your server code calls it, and guards apply to requests. Put it on the function that is called, or check (auth/can? ...) inside", cf.file(), fn.line, 1));
                 }
                 FnDef other = fns.put(fn.name + "/" + fn.params.size(), fn);
                 if (other != null && (other.isPrivate != fn.isPrivate || !guards.equals(guardsOf(other.auth, other.permissions, other.rateLimit)))) {
-                    errors.add(new CompileError("Two functions are called " + fn.name + "() with " + fn.params.size() + " parameter(s) and have different guards: rename one", cf.file(), fn.line, 1));
+                    errors.add(new CompileError("Two functions are called " + fn.name + " with " + fn.params.size() + " parameter(s) and have different guards: rename one", cf.file(), fn.line, 1));
                 } else if (fn.route == null && !fn.isPrivate && byName.contains(fn.name) && places.containsKey(fn.name + "()")) {
                     errors.add(sameName(fn.name + "()", "server function", ", or make it private", places, cf.file(), fn.line));
                 }

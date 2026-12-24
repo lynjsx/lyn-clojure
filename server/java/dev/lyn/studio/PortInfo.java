@@ -72,7 +72,7 @@ public final class PortInfo {
             "cacheEmpty", "Nothing is cached. Keep a slow result with <code>(cache/remember \"key\" 60 (load-it))</code>.",
             "servicesEmpty", "No remote microservices registered. Call <code>(dev.lyn.service.LynService/register \"billing\" \"http://...\" secret)</code> in app/setup.clj.",
             "rpcPlaceholder", "Server function name (e.g. save-task)",
-            "middlewareEmpty", "No global middlewares registered via <code>(.use app ...)</code>.",
+            "middlewareEmpty", "No global middlewares registered with <code>(http/use! app ...)</code>.",
             "accountsEmpty", "No accounts discovered. Connect a DB with a <code>users</code> table, or name yours with <code>(auth/accounts! {:table :people})</code> in app/setup.clj.",
             "dbNotConnected", "No database connected. Set <code>\"database\": \"database/app.sqlite\"</code> in lyn.json (it needs the <code>sqlite3</code> program"
                 + " or a SQLite JDBC driver in lib/), or call <code>(db/connect! (fn [] ...))</code> in app/setup.clj.",
@@ -106,12 +106,12 @@ public final class PortInfo {
                 "   :admin {:group \"Users\" :type :import :title \"Import Users CSV\" :columns [:name :email :role]}}",
                 "  [^UploadedFile file ^boolean dry-run] ...)"),
             "discoveryAttribute", ":admin",
-            "discoveryRegistered", "AdminRegistry/register",
+            "discoveryRegistered", "admin/panel!",
             // {name} raw; {nameJson}, {iconJson}, {descriptionJson} as JSON strings; {order}, {nextOrder} numbers;
             // {slug} the group's slug and {slugIdent} the slug with non-alphanumerics as _
             "groupSnippet", String.join("\n",
                 ";; app/setup.clj: the tab \"{name}\"",
-                "(dev.lyn.AdminGroups/group {nameJson} {iconJson} {order} {descriptionJson})",
+                "(admin/tab! {nameJson} {iconJson} {order} {descriptionJson})",
                 "",
                 ";; Another endpoint or admin-only function in this tab (in a .lynclj file):",
                 "(defn example-{slugIdent}",
@@ -138,12 +138,12 @@ public final class PortInfo {
         return Java8.listOf(
             builtin("Security headers", "(page/header! \"X-Frame-Options\" \"DENY\")",
                 "Every answer gets X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Cross-Origin-Opener-Policy (and HSTS over HTTPS with \"hsts\": true in lyn.json); a header the app sets itself is kept"),
-            builtin("LynApp/sessionMiddleware", "(.use app (LynApp/sessionMiddleware nil))",
+            builtin("auth/sessions!", "(auth/sessions! app)",
                 "Signs in the user of the session cookie that auth/sign-in! sets, or of an Authorization: Bearer token from LynAuth/issueApiToken"),
             builtin(":auth", "^:auth or ^{:auth :admin}", "Requires a signed-in user and optionally an ability (302 to \"login_path\" of lyn.json, or 401 on pages, 401/403 on endpoints and server functions)"),
             builtin(":permission", "^{:permission \"tasks.delete\"}", "Requires a permission that roles and user groups grant (401/403)"),
             builtin(":rate-limit", "^{:rate-limit [60 60]}", "Per-address rate limit (requests, seconds) with HTTP 429"),
-            builtin(":middleware", "^{:middleware [:audit]}", "Runs a middleware registered with (.middleware app \"audit\" ...), around one page, endpoint or server function"));
+            builtin(":middleware", "^{:middleware [:audit]}", "Runs a middleware registered with (http/middleware! app :audit ...), around one page, endpoint or server function"));
     }
 
     private static Map<String, Object> builtin(String name, String usage, String description) {

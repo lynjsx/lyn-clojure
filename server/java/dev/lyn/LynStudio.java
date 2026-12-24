@@ -825,25 +825,9 @@ public final class LynStudio {
         return LynResponse.json(RemoteRegistry.preview(file.trim(), repo(req.query("repo")), branch(req.query("branch"))).toMap());
     }
 
-    /**
-     * The demo of a component of the online registry, as a page. It is somebody else's code: {@link RemoteDemo} runs it
-     * in a process of its own, and the browser keeps the page apart from Studio (no scripts of it see Studio's origin).
-     */
+    /** Lyn Java runs the code of a demo in a process of its own. Compiling Clojure runs parts of it (its macros), so no limit would be early enough. */
     private static LynResponse uiDemo(LynRequest req) {
-        String file = req.query("file"), demo = req.query("demo");
-        if (file == null || file.trim().isEmpty() || demo == null || demo.trim().isEmpty()) {
-            return demo(LynResponse.text("Both file and demo parameters are required", 400));
-        }
-        try {
-            String repo = repo(req.query("repo"));
-            RemoteRegistry.Preview component = RemoteRegistry.preview(file.trim(), repo, branch(req.query("branch")));
-            // The same commit, also when the branch moves between the two
-            RemoteRegistry.Preview shown = RemoteRegistry.preview(demo.trim(), repo, component.commit);
-            String title = file.trim().substring(file.trim().lastIndexOf('/') + 1).replaceAll("\\..*", "") + " Demo";
-            return demo(LynResponse.html(RemoteDemo.page(title, component.source, shown.source), 200, Collections.<String, String>emptyMap()));
-        } catch (RuntimeException e) { // shown in the frame, as text
-            return demo(LynResponse.text(Mask.message(e), 500));
-        }
+        return demo(LynResponse.text("Lyn Clojure shows no demos of components from the network: compiling Clojure code runs parts of it. Read the source, and add the component when you trust it.", 501));
     }
 
     /** The headers of whatever the frame shows, an error too (it may repeat the demo's own words): also right when it is opened by itself. */

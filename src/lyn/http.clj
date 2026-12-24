@@ -20,3 +20,6 @@
     (when download (.put (.headers r) "Content-Disposition" (str "attachment; filename=\"" (.replaceAll (str download) "[^A-Za-z0-9._-]" "_") "\"")))
     (doseq [[k v] headers] (.put (.headers r) (str (symbol k)) (str v)))
     r))
+(defn middleware! "Names a function that ^{:middleware :audit} puts around a page, an endpoint or a server function: (http/middleware! app :audit (fn [request next] ... (next)))."
+  [^dev.lyn.http.LynApp app name f]
+  (.middleware app (str (symbol name)) (reify dev.lyn.http.LynApp$Middleware (apply [_ request next] (f request (fn ([] (.apply next request)) ([r] (.apply next r))))))) nil)

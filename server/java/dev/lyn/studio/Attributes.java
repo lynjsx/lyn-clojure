@@ -12,7 +12,7 @@ import dev.lyn.runtime.ServerRegistry;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The annotations of pages, endpoints and server functions as Studio and the Admin Console show them. */
+/** The metadata of pages, endpoints and server functions as Studio and the Admin Console show them. */
 public final class Attributes {
     private Attributes() {}
 
@@ -27,13 +27,13 @@ public final class Attributes {
 
     public static List<String> of(AuthAnn auth, RateLimitAnn limit, List<String> middleware, AdminMeta admin, List<PermissionAnn> permissions) {
         List<String> out = new ArrayList<>();
-        if (auth != null) out.add(auth.ability() == null || auth.ability().isEmpty() ? "@Auth" : "@Auth(\"" + auth.ability() + "\")");
-        if (limit != null) out.add("@RateLimit(" + limit.max() + "/" + limit.perSeconds() + "s)");
+        if (auth != null) out.add(auth.ability() == null || auth.ability().isEmpty() ? "^:auth" : "^{:auth \"" + auth.ability() + "\"}");
+        if (limit != null) out.add("^{:rate-limit [" + limit.max() + " " + limit.perSeconds() + "]}");
         if (middleware != null) {
-            for (String name : middleware) out.add(name.endsWith(".class") ? "@Middleware(" + name + ")" : "@Middleware(\"" + name + "\")");
+            for (String name : middleware) out.add("^{:middleware \"" + name + "\"}");
         }
-        if (admin != null && !admin.hidden) out.add("@Admin(" + admin.group + ":" + admin.type + ")");
-        if (permissions != null) for (PermissionAnn p : permissions) out.add("@Permission(\"" + p.key() + "\")");
+        if (admin != null && !admin.hidden) out.add("^{:admin " + admin.group + ":" + admin.type + "}");
+        if (permissions != null) for (PermissionAnn p : permissions) out.add("^{:permission \"" + p.key() + "\"}");
         return out;
     }
 
@@ -44,13 +44,10 @@ public final class Attributes {
         return false;
     }
 
-    /** {@code saveTask(title: String, priority: Int)}. */
+    /** {@code (save-task ^String title ^long priority)}. */
     public static String signature(String name, List<Param> params) {
-        StringBuilder out = new StringBuilder(name).append('(');
-        for (Param p : params) {
-            if (out.charAt(out.length() - 1) != '(') out.append(", ");
-            out.append(p.name()).append(": ").append(p.type());
-        }
+        StringBuilder out = new StringBuilder("(").append(name);
+        for (Param p : params) out.append(' ').append(p.type() == null || p.type().isEmpty() ? "" : "^" + p.type() + " ").append(p.name());
         return out.append(')').toString();
     }
 }

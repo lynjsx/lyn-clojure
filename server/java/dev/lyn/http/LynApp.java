@@ -198,7 +198,7 @@ public final class LynApp {
                         try {
                             mw = (Middleware) cls.getDeclaredConstructor().newInstance();
                         } catch (ReflectiveOperationException e) {
-                            throw new IllegalStateException("@Middleware(" + name + "): " + cls.getName() + " needs a public no-argument constructor", e);
+                            throw new IllegalStateException(":middleware " + name + ": " + cls.getName() + " needs a public no-argument constructor", e);
                         }
                         classMiddleware.put(cls, mw);
                     }
@@ -208,7 +208,7 @@ public final class LynApp {
             throw new IllegalStateException("@Middleware(" + name + "): no class " + cn + " in app/ that implements LynApp.Middleware");
         }
         // Fail closed: a route that names a middleware nobody registered must not run without it
-        throw new IllegalStateException("@Middleware(\"" + name + "\"): no middleware has this name; register it in AppSetup with app.middleware(\"" + name + "\", (req, next) -> ...)");
+        throw new IllegalStateException(":middleware \"" + name + "\": no middleware has this name; register it in configure of app/setup.clj with (http/middleware! app :" + name + " (fn [request next] ... (next)))");
     }
 
     /** Runs {@code inner} inside the named middleware, the first name outermost. */

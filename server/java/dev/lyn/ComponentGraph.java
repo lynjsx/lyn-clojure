@@ -224,13 +224,9 @@ final class ComponentGraph {
         return false;
     }
 
-    /** Whether code assigns to the variable after declaring it (in a handler: n = n + 1, n++, s += "x"). */
+    /** Whether code changes the variable: (set! n (inc n)) in a handler. */
     static boolean writesVariable(String code, String name) {
-        String v = Pattern.quote(name);
-        Matcher assign = Pattern.compile("(?<![\\w$.])" + v + "\\s*(?:<<|>>>?|[-+*/%&|^])?=(?!=)").matcher(code);
-        int count = 0;
-        while (assign.find()) count++;
-        return count > 0 || Pattern.compile("(?<![\\w$.])" + v + "\\s*(?:\\+\\+|--)|(?:\\+\\+|--)\\s*" + v + "(?![\\w$])").matcher(code).find();
+        return Pattern.compile("\\(\\s*set!\\s+" + Pattern.quote(name) + "(?=[\\s)])").matcher(code).find();
     }
 
     /** [key, read|write] for each LynContext.get/has (read) and set/define (write) with a literal key, once each. */

@@ -537,7 +537,7 @@ public final class Permissions {
                 for (PermissionAnn p : ce.permissions()) {
                     addToCatalog(catalog, p.key(), Java8.linkedMap(
                         "kind", "component_attr",
-                        "tag", "@Permission",
+                        "tag", ":permission",
                         "component", ce.name(),
                         "file", relDisplay(project, Paths.get(ce.file())),
                         "line", ce.line()
@@ -549,7 +549,7 @@ public final class Permissions {
                 for (PermissionAnn p : ep.permissions()) {
                     addToCatalog(catalog, p.key(), Java8.linkedMap(
                         "kind", "function_attr",
-                        "tag", "@Permission",
+                        "tag", ":permission",
                         "component", ep.name(),
                         "file", relDisplay(project, Paths.get(ep.file())),
                         "line", ep.line()
@@ -561,7 +561,7 @@ public final class Permissions {
                 for (PermissionAnn p : fn.permissions()) {
                     addToCatalog(catalog, p.key(), Java8.linkedMap(
                         "kind", "function_attr",
-                        "tag", "@Permission",
+                        "tag", ":permission",
                         "component", fn.name(),
                         "file", relDisplay(project, Paths.get(fn.file())),
                         "line", fn.line()
@@ -573,7 +573,7 @@ public final class Permissions {
                 for (PermissionAnn p : af.permissions()) {
                     addToCatalog(catalog, p.key(), Java8.linkedMap(
                         "kind", "function_attr",
-                        "tag", "@Permission",
+                        "tag", ":permission",
                         "component", af.name(),
                         "file", relDisplay(project, Paths.get(af.file())),
                         "line", af.line()

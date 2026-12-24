@@ -35,7 +35,8 @@ disagree. Then run `make test`, and write the new tag here.
 | `ui/CrudScaffold`, `ui/UiKit`, `ui/RemoteRegistry`, `resources/.../ui` | Pages, components and migrations in Clojure |
 | `studio/PortInfo`, `resources/.../admin-docs.json` | Names, texts and samples of Lyn Clojure |
 | `admin/AdminPanel` | Types of parameters through `HostValues`; names with hyphens |
-| `studio/Attributes`, `StudioActivity`, `LynStudio`, `ComponentGraph`, `studio/DemoRules`, `AdminRegistry` | Signatures as Clojure writes them; the class that starts a scheduled task; no `jobId` beside the `id` of a failed job; `AdminMeta` can be written into a built app |
+| `studio/RemoteDemo`, `studio/DemoRules` | Left out: compiling Clojure code of somebody else runs parts of it, so Studio shows no demos of components from the network |
+| `studio/Attributes`, `StudioActivity`, `LynStudio`, `ComponentGraph`, `AdminRegistry` | Signatures and guards as Clojure writes them; the class that starts a scheduled task; no `jobId` beside the `id` of a failed job; `AdminMeta` can be written into a built app |
 | `LynConfig` | The version |
 
 `resources/dev/lyn/studio/ui` holds the pages that all ports of Lyn share. They are never edited here.

@@ -92,7 +92,7 @@ public final class AdminRegistry {
             String norm = type == null ? Admin.ACTION : type.trim().toLowerCase(Locale.ROOT);
             if (!TYPES.contains(norm)) {
                 throw new IllegalArgumentException(
-                    "Invalid @Admin type '" + type + "'. Expected one of: " + String.join(", ", TYPES)
+                    "Invalid :admin type '" + type + "'. Expected one of: " + String.join(", ", TYPES)
                 );
             }
             return norm;

@@ -14,6 +14,11 @@
       :float (parse-double text)
       (if (and (= "" text) (not (str/includes? rule "required"))) nil text))))
 
+(defn- shown-row
+  "A row as the page gets it: databases without a kind for true and false have 1 and 0."
+  [row]
+  (reduce (fn [row {:keys [name kind]}] (if (= :bool kind) (update row name #(contains? #{1 true} %)) row)) row fields))
+
 (defn ^:rpc @GUARD@ list-@MANY@
   "One page of @TABLE@: the rows that contain the search text, sorted by a column of the table."
   [^String search sort-by ^boolean down ^long page]
@@ -25,8 +30,8 @@
         last-page (max 1 (quot (+ total @PER_PAGE@ -1) @PER_PAGE@))
         page (max 1 (min last-page page))]
     {:total total :page page :last-page last-page
-     :items (apply db/query (str "SELECT id, " (str/join ", " (map (comp name :name) fields)) " FROM @TABLE@ WHERE " found
-                                 " ORDER BY " by (if down " DESC" " ASC") " LIMIT @PER_PAGE@ OFFSET " (* @PER_PAGE@ (dec page))) words)}))
+     :items (mapv shown-row (apply db/query (str "SELECT id, " (str/join ", " (map (comp name :name) fields)) " FROM @TABLE@ WHERE " found
+                                                 " ORDER BY " by (if down " DESC" " ASC") " LIMIT @PER_PAGE@ OFFSET " (* @PER_PAGE@ (dec page))) words))}))
 
 (defn ^:rpc @GUARD@ ^{:rate-limit [60]} save-@ONE@
   "Makes a row, or changes the one whose id is given."

@@ -263,7 +263,7 @@ public final class CrudScaffold {
             case "int": case "integer": kind = "|integer"; break;
             case "float": case "number": kind = "|numeric"; break;
             case "email": kind = "|email"; break;
-            case "bool": case "boolean": return "nullable|boolean";
+            case "bool": case "boolean": return "nullable|in:true,false";
             default: kind = "";
         }
         return (f.required ? "required" : "nullable") + kind;
