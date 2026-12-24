@@ -54,6 +54,7 @@ public final class LynCli {
             err.println("Unknown command: " + cmd);
             return 1;
         } catch (Throwable ex) {
+            if (System.getenv("LYNCLJ_TRACE") != null) ex.printStackTrace(err);
             err.println("Error: " + reason(ex));
             return 1;
         }
@@ -64,6 +65,7 @@ public final class LynCli {
         if (ex instanceof java.nio.file.AccessDeniedException) return "no permission to write " + ex.getMessage();
         if (ex instanceof java.nio.file.FileAlreadyExistsException) return ex.getMessage() + " is a file, not a folder";
         if (ex instanceof java.nio.file.NoSuchFileException) return "no such file: " + ex.getMessage();
+        if (ex instanceof LinkageError && ex.getCause() != null) return reason(ex.getCause());
         return ex.getMessage() != null ? ex.getMessage() : ex.toString();
     }
 
@@ -311,7 +313,7 @@ public final class LynCli {
         for (Map.Entry<String, String> e : urls.entrySet()) {
             List<String> cmd = new ArrayList<>(Arrays.asList(
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString(), "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
-                "-cp", System.getProperty("java.class.path"), "dev.lyn.clojure.cli.MainKt", "serve", cfg.root.toString(), "--service", "--no-worker", "--host", "127.0.0.1",
+                "-cp", System.getProperty("java.class.path"), "dev.lyn.clojure.Main", "serve", cfg.root.toString(), "--service", "--no-worker", "--host", "127.0.0.1",
                 "--port", e.getValue().substring(e.getValue().lastIndexOf(':') + 1)));
             if (prod) cmd.add("--prod");
             List<String> others = new ArrayList<>();

@@ -1,0 +1,17 @@
+(ns ui.components.greeting)
+
+;; A server function: the form below calls it as if it were here.
+(defn ^:rpc ^:public greet [^String name]
+  (let [name (str/trim name)]
+    (str "Hello from the server, " (subs name 0 (min 40 (count name))) "!")))
+
+(defn ^:shared may-greet? [name] (> (count (str/trim name)) 1))
+
+(defcomponent Greeting []
+  (let [name (state "")
+        answer (state "")]
+    <form on-submit={(set! answer (greet name))}>
+      <input value={name} placeholder="Your name" aria-label="Your name" on-input={(set! name (:value event))} />
+      {" "}<button disabled={(not (may-greet? name))}>Greet</button>
+      {(when (not= answer "") <p>{answer}</p>)}
+    </form>))

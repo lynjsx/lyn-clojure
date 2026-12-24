@@ -1,0 +1,15 @@
+(ns ui.api.items)
+
+(defn ^{:get "/api/health"} ^:public health [] {:ok true :service "lyn-clojure-api"})
+
+(defn ^{:get "/api/items"} ^:public list-items []
+  {:items (db/query "SELECT id, title, status FROM items ORDER BY id DESC")})
+
+;; Everybody may add and delete here. With ^:auth instead of ^:public, only who is signed in
+(defn ^{:post "/api/items"} ^:public ^{:rate-limit [60]} create-item [request]
+  (let [{:keys [title status]} (validate (http/body request) {:title "required|string|min:2|max:200" :status "in:open,done"})]
+    (http/json {:ok true :id (db/insert! :items {:title title :status (or status "open")})} 201)))
+
+(defn ^{:delete "/api/items/{id}"} ^:public delete-item [^long id]
+  (let [deleted (db/delete! :items {:id id})]
+    {:ok (pos? deleted) :deleted deleted}))

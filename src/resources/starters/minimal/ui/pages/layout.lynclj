@@ -1,0 +1,6 @@
+(ns ui.pages.layout)
+
+(defcomponent Layout [children]
+  <main style="max-width:720px;margin:56px auto;padding:0 20px;font-family:system-ui,-apple-system,sans-serif">
+    {children}
+  </main>)

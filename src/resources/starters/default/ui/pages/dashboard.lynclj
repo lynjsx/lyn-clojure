@@ -1,0 +1,12 @@
+(ns ui.pages.dashboard)
+
+(defn ^:rpc ^:auth sign-out [] (auth/sign-out!))
+
+(defcomponent ^{:page "/dashboard"} ^:auth Dashboard []
+  (page/title! "Dashboard")
+  (let [{:keys [name email]} (auth/user)]
+    <section>
+      <h1>Dashboard</h1>
+      <p>Hello, {name} ({email})!</p>
+%LINKS%      <button type="button" on-click={(sign-out) (browser/navigate "/")}>Sign out</button>
+    </section>))

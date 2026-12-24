@@ -7,7 +7,7 @@ import clojure.lang.Symbol;
 public final class Main {
     public static void main(String[] args) {
         if (args.length > 0 && (args[0].equals("version") || args[0].equals("--version") || args[0].equals("-v"))) {
-            System.out.println("Lyn Clojure " + dev.lyn.LynConfig.VERSION + ", Clojure " + RT.var("clojure.core", "clojure-version").invoke() + ", Java " + System.getProperty("java.version"));
+            System.out.println("lyn-clojure " + dev.lyn.LynConfig.VERSION + " (Clojure " + RT.var("clojure.core", "clojure-version").invoke() + ", Java " + System.getProperty("java.version") + ")");
             return;
         }
         RT.var("clojure.core", "require").invoke(Symbol.intern("lyn.cli"));

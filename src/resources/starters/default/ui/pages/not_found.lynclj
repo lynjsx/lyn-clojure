@@ -1,0 +1,9 @@
+(ns ui.pages.not-found)
+
+(defcomponent NotFound [path]
+  (page/status! 404)
+  (page/title! "Not found")
+  <section>
+    <h1>Nothing here</h1>
+    <p>There is no page at <code>{path}</code>. <a href="/">Go home</a></p>
+  </section>)

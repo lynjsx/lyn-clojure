@@ -1,0 +1,38 @@
+(ns ui.pages.projects)
+
+(def plans ["free" "pro" "enterprise"])
+
+;; Only the server calls this one: the browser can't
+(defn fetch-projects [] (db/query "SELECT id, name, plan FROM projects WHERE user_id = ? ORDER BY id DESC" (auth/id)))
+
+(defn ^:rpc ^:auth add-project [^String name ^String plan]
+  (let [name (str/trim name)]
+    (when-not (<= 1 (count name) 80) (fail! 422 "A project needs a name of up to 80 characters."))
+    (db/insert! :projects {:user_id (auth/id) :name name :plan (if (some #{plan} plans) plan "free")})
+    (fetch-projects)))
+
+(defcomponent ^{:page "/projects"} ^:auth Projects []
+  (page/title! "Projects")
+  (let [projects (state (fetch-projects))
+        name (state "")
+        plan (state "pro")
+        problem (state nil)
+        add (fn []
+              (try (set! projects (add-project name plan))
+                   (set! name "") (set! problem nil)
+                   (catch Exception e (set! problem (ex-message e)))))]
+    <section>
+      <h1>Projects</h1>
+      <form on-submit={(add)}>
+        <input value={name} placeholder="New project" aria-label="New project" on-input={(set! name (:value event))} />
+        {" "}<select value={plan} aria-label="Plan" on-change={(set! plan (:value event))}>
+          {(for [p plans] <option value={p}>{p}</option>)}
+        </select>
+        {" "}<button>Create</button>
+      </form>
+      {(when problem <p class="problem" role="alert">{problem}</p>)}
+      <ul class="projects">
+        {(for [{:keys [id name plan]} projects] <li key={id}><strong>{name}</strong> <span>{plan}</span></li>)}
+      </ul>
+      {(when (empty? projects) <p>No projects yet.</p>)}
+    </section>))

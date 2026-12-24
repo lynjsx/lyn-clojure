@@ -1,0 +1,35 @@
+(ns ui.pages.login)
+
+(defn ^:rpc ^:public ^{:rate-limit [10]} sign-in [^String email ^String password]
+  ;; without an account it takes as long: the time doesn't tell who has one
+  (auth/sign-in! (or (auth/attempt (str/lower-case (str/trim email)) password) (fail! 401 "Invalid email or password."))))
+
+(defn ^:rpc ^:public ^{:rate-limit [5]} sign-up [^String name ^String email ^String password]
+  (let [account (validate {:name (str/trim name) :email (str/lower-case (str/trim email)) :password password}
+                          {:name "required|string|max:80" :email "required|email|max:200" :password "required|string|min:8|max:200"})]
+    (when (pos? (db/count :users {:email (:email account)})) (fail! 422 "There is an account with this email already."))
+    ;; everybody starts as a member; Lyn Admin on this computer can make somebody an admin
+    (let [id (db/insert! :users (assoc account :password (auth/hash-password password)))]
+      (auth/sign-in! (db/find :users id)))))
+
+(defcomponent ^{:page "/login"} Login []
+  (page/title! "Sign in")
+  (let [is-new (state false)
+        name (state "")
+        email (state "")
+        password (state "")
+        problem (state nil)
+        next-page (page/query :next "/dashboard")
+        send (fn []
+               (try (if is-new (sign-up name email password) (sign-in email password))
+                    (browser/navigate next-page)
+                    (catch Exception e (set! problem (or (first (vals (:errors (ex-data e)))) (ex-message e))))))]
+    <form class="card" on-submit={(send)}>
+      <h1>{(if is-new "New account" "Sign in")}</h1>
+      {(when problem <p class="problem" role="alert">{problem}</p>)}
+      {(when is-new <input placeholder="Name" aria-label="Name" value={name} on-input={(set! name (:value event))} />)}
+      <input type="email" placeholder="Email" aria-label="Email" value={email} on-input={(set! email (:value event))} />
+      <input type="password" placeholder="Password" aria-label="Password" value={password} on-input={(set! password (:value event))} />
+      <button>{(if is-new "Create account" "Sign in")}</button>
+      <button type="button" class="link" on-click={(set! is-new (not is-new)) (set! problem nil)}>{(if is-new "I have an account" "New here?")}</button>
+    </form>))

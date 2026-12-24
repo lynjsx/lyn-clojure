@@ -1,0 +1,9 @@
+(ns ui.pages.settings)
+
+(defcomponent ^{:page "/settings"} ^:auth Settings []
+  (page/title! "Settings")
+  <section>
+    <h1>Settings</h1>
+    <p>Signed in as <strong>{(:email (auth/user))}</strong>.</p>
+    <p><a href="/projects">Your projects</a></p>
+  </section>)

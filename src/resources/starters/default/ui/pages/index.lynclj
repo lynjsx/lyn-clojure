@@ -1,0 +1,15 @@
+(ns ui.pages.index)
+
+(defcomponent ^{:page "/"} Home []
+  (page/title! %TITLE%)
+  (let [clicks (state 0)
+        user (auth/user)]
+    <section>
+      <h1>Welcome to {%TITLE%}</h1>
+      <p>{(if user (str "Signed in as " (:email user)) "Full-stack Clojure without a second build.")}</p>
+      <p>Edit <code>ui/pages/index.%EXT%</code> and save: the page follows.</p>
+      <p>
+        <button type="button" on-click={(set! clicks (inc clicks))}>Clicked {clicks} times</button>
+      </p>
+      <Greeting />
+    </section>))

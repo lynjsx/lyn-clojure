@@ -484,7 +484,7 @@
         (let [path (str (class-path-of (:ns u)) ".clj")]
           (if (:helper? u)
             (Compiler/compile (StringReader. (:source u)) path (:display u))
-            (let [forms (concat (map-indexed (fn [i f] f) (begin-forms u)) (declared u) (map #(top-form cx u %) (remove component-form? (:forms u))) (get server (:ns u)))]
+            (let [forms (concat [(first (begin-forms u)) '(clojure.core/require (quote lyn.app))] (rest (begin-forms u)) (declared u) (map #(top-form cx u %) (remove component-form? (:forms u))) (get server (:ns u)))]
               (when-let [n (find-ns (:ns u))] (doseq [[a _] (ns-aliases n)] (ns-unalias n a)))
               (binding [*forms* (vec forms) *data-readers* (assoc *data-readers* 'lyn/form form-reader)]
                 (Compiler/compile (StringReader. (loader-text forms)) path (:display u)))))))
