@@ -1,0 +1,36 @@
+# Lyn Clojure (.lynclj)
+
+> The Clojure port of Lyn: components with markup and state in Clojure, drawn on the server, live in the browser. Version 0.1.0, incubating: early, not security-reviewed, may change. Clojure 1.12.8 is built in; needs a JDK 17 or newer.
+
+## Files and commands
+- `ui/**/*.lynclj` or `.lclj` (the same), pages in `ui/pages` (`tasks/[id].lynclj` is `/tasks/7`, `layout.lynclj`, `not_found.lynclj`), Clojure in `app/`, start-up code in `app/setup.clj` (`(defn configure [app] ...)`), settings in `lyn.json`, migrations in `database/migrations` (functions `up` and `down`)
+- `lynclj new|dev|serve|check|build|list|compile|make:page|make:component|make:endpoint|make:migration|make:job|make:middleware|migrate|migrate:rollback|migrate:status|queue:work|schedule:run|schedule:work|ui:list|ui:add|ui:crud|lsp`
+
+## Metadata
+- `(defcomponent ^{:page "/jobs/{id}"} Job [^long id] ...)`: a page that says its address itself
+- `(defn ^:public ^{:get "/api/items"} items [] ...)`: an endpoint (`:get :post :put :patch :delete`); what it returns becomes JSON; a parameter named `request` is the request
+- `^:rpc`: callable from handlers. An endpoint and an `^:rpc` function need one of `^:public`, `^:auth`, `^{:auth "ability"}`, `^{:permission "key"}`
+- `^{:rate-limit [10 60]}`, `^{:middleware :name}`, `^{:admin {:group "Shop" :type :table :title "Orders"}}`
+- `^:shared` on a `defn` or `def`: it may run in the browser, so everybody can read it
+
+## Rules that are easy to get wrong
+- Component names begin with a capital letter, are unique in the app and need no `:require`
+- Only `(state x)`, `(context :name x)` and `(live :channel (rpc-call))` in the `let` at the top of a component are reactive, and values computed from them. They read as plain values: no `@`. An atom isn't reactive
+- `(set! name value)` changes state, only in handlers and in functions of the `let` that handlers call
+- A handler is code: `on-click={(set! n (inc n))}`, `on-input={(set! text (:value event))}`, `on-submit={(save)}`. `event` is a map: `:value :checked :key :code :x :y :data :form :files`
+- Markup is a form: `(if a <b>x</b> nil)`, `(for [i items] <li key={(:id i)}>{(:name i)}</li>)`; `{ }` holds one form
+- `class={["card" (when open "open")]}`, `style={{:color color}}`
+- A handler waits for an `^:rpc` function by itself; what it refuses is an exception: `(ex-message e)`, `(:errors (ex-data e))`. Such a call can't stand inside a function that is handed on (`map`, `run!`): use `doseq`, `loop`, `let`
+- What the browser part doesn't know of `clojure.core` is a compile error: compute it on the server
+- In `.lynclj` files `state context live raw-html permitted? fail! validate` and the aliases `db auth page browser channel cache queue schedule mail storage env http admin str` are there already; in `.clj` files `:require` them (`[lyn.db :as db]`; `channel` is `lyn.live`)
+
+## Server
+- `(fail! 422 "text")`, `(validate data {:email "required|email|max:120"})`
+- `(db/query sql value ...)`, `db/one`, `db/value`, `db/execute!`, `(db/find :t id)`, `(db/select :t {:a 1} {:limit 5})`, `(db/insert! :t {...})`, `(db/update! :t {:id 1} {...})`, `(db/delete! :t {:id 1})`, `(db/transaction ...)`; rows are maps with keyword keys
+- `(auth/attempt email password)`, `(auth/sign-in! user)`, `(auth/sign-out!)`, `(auth/user)`, `(auth/can? :ability)`; in `configure`: `(auth/sessions! app)`, `(auth/gate! :ability (fn [user] ...))`, `(auth/permissions-of! (fn [user] ...))`
+- `(page/title! t)`, `(page/head! <link ... />)`, `(page/query :q "")`, `(page/redirect! "/path")`, `(page/status! 404)`
+- `(http/json value 201)`, `(http/body request)`, `(http/response text {:type "text/csv"})`
+- `(channel/notify! :channel)`, `(cache/remember key seconds ...)`, `(queue/job! :name (fn [payload] ...))`, `(queue/dispatch! :name {...})`, `(schedule/daily! :name "04:10" f)`, `(mail/send! {:to :subject :html :text})`, `(storage/put! :disk name bytes)`, `(env/get "NAME")`
+
+## Guides
+- [All guides](docs/README.md), [what works in the browser](docs/browser-stdlib.md), [what is missing](docs/limits.md), [what an app has to do for its security](docs/security.md)

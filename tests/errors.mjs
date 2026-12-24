@@ -31,6 +31,7 @@ const CASES = [
   ['a handler that isn\'t code', comp('<p on-click="go()">x</p>'), 3, 'code in { }'],
   ['old handlers', comp('<p onclick="go()">x</p>'), 3, 'on-click'],
   ['a server function that says nothing about who', '(ns ui.pages.index)\n(defn ^:rpc ask [n] n)\n', 2, '^:public'],
+  ['an endpoint that says nothing about who', '(ns ui.pages.index)\n(defn ^{:get "/api/x"} x [] 1)\n', 2, '^:public'],
   ['metadata with a letter wrong', '(ns ui.pages.index)\n(defn ^:rpc ^:publc ask [n] n)\n', 2, 'did you mean ^:public'],
   ['a component with a small letter', '(ns ui.pages.index)\n(defcomponent badge [] <b>x</b>)\n', 2, 'capital'],
   ['two forms in braces', comp('<p>{1 2}</p>'), 3, 'one form'],

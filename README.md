@@ -5,6 +5,7 @@ Web pages with state, written in [Clojure](https://clojure.org): markup in a Clo
 **Incubating: this is an early version. It has no release and no security review, and everything in it may change.** It is a port of [Lyn](https://lynjsx.com).
 
 ```clojure
+;; ui/pages/index.lynclj
 (ns ui.pages.index)
 
 (def items [{:id 1 :name "Concert"} {:id 2 :name "Play"}])
@@ -40,17 +41,24 @@ You need a JDK (17 or newer), `make` and `curl`. `make` fetches Clojure 1.12.8 (
 
 ```bash
 make
-mkdir -p my-app/ui/pages && echo '{"name": "My app"}' > my-app/lyn.json
-# put the page above into my-app/ui/pages/index.lynclj
-./bin/lynclj dev my-app       # http://127.0.0.1:8000, a saved change is on the page at once
+export PATH="$PWD/bin:$PATH"
+lynclj new my-app
+lynclj dev my-app             # http://127.0.0.1:8080, a saved change is on the page at once
 ```
+
+`examples/` has bigger apps: `board`, `site`, `kanban`, `coop`, `roster` and `forum`. `lynclj dev examples/board` starts one.
+
+The [guides](docs/README.md) begin with [Getting started](docs/getting-started.md).
 
 ## What works, and what doesn't yet
 
 | | |
 | --- | --- |
-| Works | The page above, end to end: state, derived values, handlers, server functions, conditions and lists; the server part (routes, sessions, database, queue, schedule, mail, live updates), which is [Lyn Java](https://github.com/lynjsx/lyn-java)'s |
-| Being built | The commands `new`, `build` and `make:*`, examples, the UI kit, Studio's samples, the language server, guides |
+| Works | Pages, components, state, context, live values, handlers, server functions, endpoints, layouts, sign-in and permissions, SQLite and migrations, queue, schedule, mail, storage, cache, the commands with `new`, `check` and `build`, ready-made components, Studio, Lyn Admin, a language server |
+| Missing | A VS Code extension, source maps, reading `deps.edn`, `call` (an address whose answer is state), transducers in the browser. [All limits](docs/limits.md) |
+| Not tried | Windows, databases other than SQLite, Redis, S3 |
+
+The server part (routes, sessions, database, queue, Studio ...) is [Lyn Java](https://github.com/lynjsx/lyn-java)'s.
 
 ## Tests
 
@@ -59,4 +67,4 @@ npm ci --ignore-scripts       # Node.js 22 or newer: jsdom, for the browser's si
 make test
 ```
 
-The server part is explained in [server/README.md](server/README.md). MIT license.
+Security: [SECURITY.md](SECURITY.md). How the server part is taken over from Lyn Java: [server/README.md](server/README.md). MIT license.

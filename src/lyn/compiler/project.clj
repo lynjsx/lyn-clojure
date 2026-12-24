@@ -208,6 +208,8 @@
                 (let [m (:meta d)]
                   (when (and (:rpc m) (not (or (:public m) (:auth m) (:permission m))))
                     (r/fail (str (:name d) " can be called by everybody who knows the address of this app. Say who may: ^:public, ^:auth (whoever is signed in) or ^{:permission \"...\"} beside ^:rpc") f))
+                  (when (and (some m [:get :post :put :patch :delete]) (not (or (:public m) (:auth m) (:permission m))))
+                    (r/fail (str (:name d) " answers everybody who knows its address. Say who may: ^:public, ^:auth (whoever is signed in) or ^{:permission \"...\"} beside it") f))
                   (when (and (:rpc m) (:shared m)) (r/fail "^:rpc runs on the server and ^:shared in the browser too: choose one" f)))
                 d))]
     {:file file :display display :source source :ns ns-name :ns-form (or ns-form (list 'ns ns-name)) :forms (vec forms) :components (vec comps) :functions (vec fns)
