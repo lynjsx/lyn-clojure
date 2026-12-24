@@ -113,11 +113,31 @@
 (def ^:private fn-keys #{:rpc :public :auth :permission :rate-limit :middleware :get :post :put :patch :delete :admin :service :shared :doc :tag :private :arglists :added :deprecated :const :dynamic :no-doc :static :inline :declared :redef :author :see-also :param-tags})
 (def ^:private comp-keys #{:page :public :auth :permission :rate-limit :middleware :doc})
 
-(defn- check-keys [d allowed what]
+(defn- check-keys [d allowed what outside?]
   (doseq [k (keys (:meta d)) :when (and (keyword? k) (nil? (namespace k)) (not (allowed k)))]
     (let [near (first (filter #(<= (long (distance (name k) (name %))) 2) (sort allowed)))]
-      (when (or near (contains? (into fn-keys comp-keys) k))
-        (r/fail (str "^" k " says nothing about " what (when near (str ": did you mean ^" near "?"))) (:form d))))))
+      ;; a word that Lyn doesn't know may have been meant as a guard: who is let in must not hang on a letter
+      (when (or near outside? (contains? (into fn-keys comp-keys) k))
+        (r/fail (str "^" k " says nothing about " what (if near (str ": did you mean ^" near "?") (when-not (contains? (into fn-keys comp-keys) k) ". A key of your own has a namespace, as in ^:shop/note"))) (:form d))))))
+
+(defn- known-options [m allowed what form]
+  (doseq [k (keys m) :when (not (allowed k))]
+    (let [near (when (or (keyword? k) (string? k)) (first (filter #(<= (long (distance (name k) (name %))) 2) (sort allowed))))]
+      (r/fail (str what " has no option " (pr-str k) (if near (str ": did you mean " near "?") (str ". It has " (str/join " " (sort allowed))))) form))))
+
+(def ^:private outside-keys #{:rpc :public :auth :permission :rate-limit :middleware :page :admin :get :post :put :patch :delete})
+
+(defn- stray-guards
+  "Metadata that says who may do something counts in front of the name of a defn or defcomponent at the top of a file.
+  Elsewhere Clojure keeps it without a word, and the function would be open."
+  [form]
+  (let [named (when (and (seq? form) (symbol? (first form)) (#{"defn" "defn-" "defcomponent"} (name (first form)))) (second form))]
+    (r/some-form (fn [x]
+                   (when-not (or (identical? x form) (identical? x named))
+                     (when-let [k (and (instance? clojure.lang.IObj x) (some outside-keys (keys (meta x))))]
+                       (r/fail (str "^" k " does nothing here. It stands in front of the name of a function or component: (defn ^" k " name [...] ...)") (if (r/place x) x form))))
+                   false)
+                 form)))
 
 (defn- text [x] (cond (nil? x) nil (or (keyword? x) (symbol? x)) (str (symbol x)) :else (str x)))
 
@@ -125,6 +145,9 @@
   (let [m (:meta d)
         auth (:auth m)
         perms (when-let [p (:permission m)] (if (and (sequential? p) (not (map? p))) p [p]))
+        _ (doseq [p perms :when (map? p)]
+            (known-options p #{:key :label :group :description :fallback :enforce} "^:permission" (:form d))
+            (when-not (:key p) (r/fail "^{:permission {:key \"orders.refund\" :label \"Refund orders\"}} needs the :key" (:form d))))
         rate (:rate-limit m)]
     (when (and rate (not (and (vector? rate) (<= 1 (count rate) 2) (every? pos-int? rate)))) (r/fail "^{:rate-limit [30 60]}: at most 30 requests of one address in 60 seconds" (:form d)))
     [(when auth (Analyzer$AuthAnn. (if (true? auth) nil (text auth))))
@@ -142,6 +165,8 @@
   (when-let [a (:admin (:meta d))]
     (let [a (if (map? a) a {})
           fields (LinkedHashMap.)]
+      (known-options a #{:group :type :title :description :icon :order :group-order :ability :fields :columns :confirm :danger :auto-load :submit-label :hidden} "^:admin" (:form d))
+      (doseq [[_ f] (:fields a) :when (map? f)] (known-options (update-keys f #(if (string? %) (keyword %) %)) #{:name :type :label :options :placeholder :help :default :required :min :max :step :rows} "A field of ^:admin" (:form d)))
       (doseq [[k v] (:fields a)] (.put fields (text k) (let [m (LinkedHashMap.)] (doseq [[fk fv] v] (.put m (text fk) (dev.lyn.clojure.Wire/plain fv))) m)))
       (try (AdminRegistry$AdminMeta. (or (text (:group a)) "General") (or (text (:type a)) "action") (:title a) (or (:description a) (:doc d) "") (or (text (:icon a)) "") (int (:order a 100)) (some-> (:group-order a) int) (text (:ability a))
                                      fields (mapv text (:columns a)) (:confirm a) (boolean (:danger a)) (when (contains? a :auto-load) (boolean (:auto-load a))) (:submit-label a) (boolean (:hidden a)))
@@ -193,16 +218,17 @@
         _ (when (and ns-form (not (identical? ns-form (first forms)))) (r/fail "(ns ...) is the first form of a file" ns-form))
         _ (when (and ns-form (not (symbol? (second ns-form)))) (r/fail "(ns ...) needs a name" ns-form))
         forms (if ns-form (rest forms) forms)
+        _ (run! stray-guards forms)
         comps (for [f forms :when (component-form? f)]
                 (let [d (def-parts f)
                       _ (when-not (re-matches #"[A-Z][A-Za-z0-9]*" (str (:name d))) (r/fail (str "A component's name begins with a capital letter and has only letters and digits: " (str/join (map str/capitalize (str/split (str (:name d)) #"[^A-Za-z0-9]+")))) f))
                       _ (when-not (and (= 1 (count (:sigs d))) (vector? (first (first (:sigs d))))) (r/fail "A component has a vector of parameters and its markup: (defcomponent Badge [text] <b>{text}</b>)" f))
-                      _ (check-keys d comp-keys "a component")
+                      _ (check-keys d comp-keys "a component" true)
                       [ps & body] (first (:sigs d))]
                   (merge d (component/params-of ps) {:name (str (:name d)) :ns ns-name :body body :file file :display display})))
         fns (for [f forms :when (defn? f)]
               (let [d (def-parts f)]
-                (check-keys d fn-keys "a function")
+                (check-keys d fn-keys "a function" (some outside-keys (keys (:meta d))))
                 (when-not (and (seq (:sigs d)) (every? #(and (sequential? %) (vector? (first %))) (:sigs d))) (r/fail "A function has a vector of parameters: (defn total [items] ...)" f))
                 (when (and (= 'defn- (first f)) (:rpc (:meta d))) (r/fail "A private function can't be ^:rpc: use defn" f))
                 (let [m (:meta d)]

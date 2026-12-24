@@ -5,14 +5,15 @@
   [@FIELDS@])
 @LEFT_OUT@
 (defn- value-of
-  "What the database gets for a field: a text of the form as the kind that the column has."
-  [{:keys [name kind rule]} input]
-  (let [text (str/trim (str (get input name)))]
+  "What the database gets for a field: a value of the form as the kind that the column has. Nothing stays nothing, and
+  a text stays as it was typed."
+  [{:keys [name label kind]} input]
+  (let [value (get input name) text (str/trim (str value))]
     (case kind
       :bool (= "true" text)
-      :int (parse-long text)
-      :float (parse-double text)
-      (if (and (= "" text) (not (str/includes? rule "required"))) nil text))))
+      (:int :float) (when (not= "" text)
+                      (or (if (= :int kind) (parse-long text) (parse-double text)) (fail! 422 (str label " can't be " text "."))))
+      (some-> value str))))
 
 (defn- shown-row
   "A row as the page gets it: databases without a kind for true and false have 1 and 0."
@@ -22,15 +23,16 @@
 (defn ^:rpc @GUARD@ list-@MANY@
   "One page of @TABLE@: the rows that contain the search text, sorted by a column of the table."
   [^String search sort-by ^boolean down ^long page]
-  (let [by (if (some #{sort-by} (map :name fields)) (name sort-by) "id")
-        texts (keep #(when (#{:text :long-text :email} (:kind %)) (str (name (:name %)) " LIKE ?")) fields)
+  (let [table (db/quoted :@TABLE@)
+        by (db/quoted (if (some #{sort-by} (map :name fields)) sort-by :id))
+        texts (keep #(when (#{:text :long-text :email} (:kind %)) (str (db/quoted (:name %)) " LIKE ?")) fields)
         found (if (seq texts) (str "(" (str/join " OR " texts) ")") "1 = 1")
         words (repeat (count texts) (str "%" (str/trim search) "%"))
-        total (apply db/value (str "SELECT count(*) FROM @TABLE@ WHERE " found) words)
+        total (apply db/value (str "SELECT count(*) FROM " table " WHERE " found) words)
         last-page (max 1 (quot (+ total @PER_PAGE@ -1) @PER_PAGE@))
         page (max 1 (min last-page page))]
     {:total total :page page :last-page last-page
-     :items (mapv shown-row (apply db/query (str "SELECT id, " (str/join ", " (map (comp name :name) fields)) " FROM @TABLE@ WHERE " found
+     :items (mapv shown-row (apply db/query (str "SELECT id, " (str/join ", " (map (comp db/quoted :name) fields)) " FROM " table " WHERE " found
                                                  " ORDER BY " by (if down " DESC" " ASC") " LIMIT @PER_PAGE@ OFFSET " (* @PER_PAGE@ (dec page))) words))}))
 
 (defn ^:rpc @GUARD@ ^{:rate-limit [60]} save-@ONE@
@@ -40,7 +42,7 @@
   (let [row (into {} (for [f fields] [(:name f) (value-of f input)]))]
     (if (int? id)
       (when (zero? (db/update! :@TABLE@ {:id id} row)) (fail! 404 "This row is gone, or the database didn't take the change."))
-      (db/insert! :@TABLE@ row))
+      (when-not (db/insert! :@TABLE@ row) (fail! 422 "The database didn't take the new row.")))
     nil))
 
 (defn ^:rpc @GUARD@ ^{:rate-limit [30]} delete-@ONE@ [^long id]

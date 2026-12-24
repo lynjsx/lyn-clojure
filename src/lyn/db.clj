@@ -71,6 +71,7 @@
 (defmacro transaction "All of it or nothing: an exception takes back what the forms have written." [& body] `(transact (fn [] ~@body)))
 (defn after-commit "Calls f when the transaction has worked out, or now when there is none." [f] (.afterCommit (connection) ^Runnable f) nil)
 
+(defn quoted "A name as this database wants it inside SQL, also when it is a word of SQL: (db/quoted :order)." [n] (.quoteIdent (connection) (table-name n)))
 (defn has-table? [t] (.hasTable (connection) (table-name t)))
 
 (defn- column! [^LynDb$Schema$Table t [c type & more]]
