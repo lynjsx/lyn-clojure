@@ -1,0 +1,32 @@
+(ns ui.pages.login
+  (:require [app.demo :as demo]
+            [ui.lib.people :refer [demo-people sign-in-user switch-user]]))
+
+(defcomponent ^{:page "/login"} Login []
+  (page/title! "Sign in · ShiftGrid")
+  (let [accounts (demo-people)
+        next-page (page/query :next "/")
+        email (state (if (demo/open?) "priya@shiftgrid.io" ""))
+        password (state (if (demo/open?) (demo/password) ""))
+        problem (state nil)
+        enter (fn [account]
+                (try (if account (switch-user account) (sign-in-user email password))
+                     (browser/navigate next-page)
+                     (catch Exception e (set! problem (ex-message e)))))]
+    <div class="login-card">
+      <div class="brand" style="margin-bottom:18px">
+        <span class="brand-mark">SG</span>
+        <div><div class="brand-name">ShiftGrid</div><div class="brand-sub">Shift planning in Lyn Clojure</div></div>
+      </div>
+      <form class="stack" on-submit={(enter nil)}>
+        <label class="field"><span>Email</span><input type="email" required value={email} on-input={(set! email (:value event))} /></label>
+        <label class="field"><span>Password</span><input type="password" required value={password} on-input={(set! password (:value event))} /></label>
+        {(when problem <div class="alert alert-danger" role="alert">{problem}</div>)}
+        <button class="btn btn-primary btn-block">Sign in</button>
+      </form>
+      {(when (seq accounts) <div class="divider">Or take an account of the demo</div>)}
+      <div class="demo-grid">
+        {(for [{:keys [id name role title]} accounts]
+           <button type="button" class="demo-btn" on-click={(enter id)}><strong>{name}</strong><span class="small muted">{role} · {title}</span></button>)}
+      </div>
+    </div>))

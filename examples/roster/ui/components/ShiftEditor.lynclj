@@ -1,0 +1,65 @@
+(ns ui.components.shift-editor
+  (:require [ui.lib.shifts :refer [delete-shift hours paid preview-shift save-shift]]))
+
+;; The window for one shift. What speaks against it is asked for after each change, and again when it is saved.
+(defcomponent ShiftEditor [shift roster on-close]
+  (let [draft (state shift)
+        found (state {:blocked [] :warnings []})
+        problem (state nil)
+        change (fn [field value]
+                 (set! draft (assoc draft field value))
+                 (set! problem nil)
+                 (try (set! found (preview-shift draft))
+                      (catch Exception e (set! problem (ex-message e)))))
+        save (fn []
+               (try (let [{:keys [warnings]} (save-shift draft)]
+                      (on-close (if (empty? warnings) "Saved." (str "Saved, but: " (str/join " " warnings)))))
+                    (catch Exception e (set! problem (ex-message e)))))
+        remove-it (fn []
+                    (try (delete-shift (:id draft))
+                         (on-close "The shift is deleted.")
+                         (catch Exception e (set! problem (ex-message e)))))]
+    <div class="modal-backdrop" style="z-index:50" on-click={(on-close nil)}>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-label="Shift" on-click={(browser/stop-propagation)}>
+        <div class="modal-head">
+          <h2>{(if (:id draft) "Edit shift" "New shift")}</h2>
+          <button type="button" class="btn btn-sm btn-ghost" aria-label="Close" on-click={(on-close nil)}>×</button>
+        </div>
+        <form class="stack" on-submit={(save)}>
+          <div class="form-grid">
+            <label class="field"><span>Who</span>
+              <select name="employee" value={(or (:employee draft) 0)} on-change={(let [id (parse-long (:value event))] (change :employee (when (pos? id) id)))}>
+                <option value="0">Nobody yet: an open shift</option>
+                {(for [{:keys [id name title]} (:employees roster)] <option value={id}>{name}, {title}</option>)}
+              </select>
+            </label>
+            <label class="field"><span>Department</span>
+              <select name="department" value={(:department draft)} on-change={(change :department (parse-long (:value event)))}>
+                {(for [{:keys [id name]} (:departments roster)] <option value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label class="field"><span>Day</span>
+              <select name="day" value={(:day draft)} on-change={(change :day (:value event))}>
+                {(for [{:keys [date name label]} (:days roster)] <option value={date}>{name}, {label}</option>)}
+              </select>
+            </label>
+            <label class="field"><span>Break in minutes</span>
+              <input name="pause" type="number" min="0" max="180" value={(:pause draft)} on-change={(change :pause (or (parse-long (:value event)) 0))} />
+            </label>
+            <label class="field"><span>From</span><input name="start" type="time" required value={(:start draft)} on-change={(change :start (:value event))} /></label>
+            <label class="field"><span>To</span><input name="finish" type="time" required value={(:finish draft)} on-change={(change :finish (:value event))} /></label>
+          </div>
+          <label class="field"><span>Notes</span><input name="notes" maxlength="200" value={(:notes draft)} on-input={(set! draft (assoc draft :notes (:value event)))} /></label>
+          <div class="compliance-box">
+            <div class="small muted">Paid: <strong>{(if (or (= "" (:start draft)) (= "" (:finish draft))) "-" (hours (paid draft)))} h</strong></div>
+            {(for [text (:blocked found)] <div key={text} class="alert alert-danger">{text}</div>)}
+            {(for [text (:warnings found)] <div key={text} class="alert alert-warn">{text}</div>)}
+            {(when problem <div class="alert alert-danger" role="alert">{problem}</div>)}
+          </div>
+          <div class="modal-foot">
+            {(if (:id draft) <button type="button" class="btn btn-danger" on-click={(remove-it)}>Delete</button> <span></span>)}
+            <button class="btn btn-primary" disabled={(boolean (seq (:blocked found)))}>Save</button>
+          </div>
+        </form>
+      </div>
+    </div>))

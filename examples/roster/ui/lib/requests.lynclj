@@ -1,0 +1,62 @@
+(ns ui.lib.requests
+  (:require [ui.lib.shifts :refer [check shift-of week-roster]])
+  (:import (java.time DateTimeException LocalDate)))
+
+(defn ^:rpc ^:auth requests
+  "Those who decide see all requests, everybody else their own and swaps that they are asked for.
+  :mine it is from the visitor, who can't decide about it."
+  []
+  (let [me (auth/id)
+        all (permitted? "requests.review")
+        swaps (for [{:keys [id from_id to_id giver taker day start finish] :as r}
+                    (db/query "SELECT w.*, a.name AS giver, b.name AS taker, s.day, s.start, s.finish FROM swaps w JOIN users a ON a.id = w.from_id
+                               JOIN users b ON b.id = w.to_id JOIN shifts s ON s.id = w.shift_id ORDER BY w.id DESC")
+                    :when (or all (= me from_id) (= me to_id))]
+                (assoc (select-keys r [:id :reason :status :reviewer]) :key (str "swap-" id) :kind "swap" :who giver :mine (= me from_id)
+                       :what (str "gives " day ", " start "-" finish " to " taker)))
+        off (for [{:keys [id user_id name first last] :as r}
+                  (db/query "SELECT t.*, u.name FROM time_off t JOIN users u ON u.id = t.user_id ORDER BY t.id DESC")
+                  :when (or all (= me user_id))]
+              (assoc (select-keys r [:id :reason :status :reviewer]) :key (str "off-" id) :kind "off" :who name :mine (= me user_id) :what (str first " to " last)))]
+    (vec (concat swaps off))))
+
+(defn waiting [] (if (permitted? "requests.review") (count (filter #(= "pending" (:status %)) (requests))) 0))
+
+(defn my-shifts []
+  (let [today (str (LocalDate/now))]
+    (filterv #(and (= (auth/id) (:employee %)) (>= (compare (:day %) today) 0)) (:shifts (week-roster today)))))
+
+(defn- reason-of [text]
+  (let [text (str/trim text)] (if (<= 1 (count text) 300) text (fail! 422 "Say why, in up to 300 characters."))))
+
+(defn ^:rpc ^{:permission "requests.send"} ask-for-swap [^long shift ^long to ^String reason]
+  (let [me (auth/id) reason (reason-of reason)]
+    (when (empty? (db/select :shifts {:id shift :employee_id me})) (fail! 403 "This isn't your shift."))
+    (when (or (= to me) (nil? (db/find :users to))) (fail! 422 "Choose a colleague."))
+    (when (seq (db/select :swaps {:shift_id shift :status "pending"})) (fail! 409 "There is a request for this shift already."))
+    (db/insert! :swaps {:shift_id shift :from_id me :to_id to :reason reason})
+    (channel/notify! "requests")))
+
+(defn ^:rpc ^{:permission "requests.send"} ask-for-time-off [^String first-day ^String last-day ^String reason]
+  (let [reason (reason-of reason)
+        [from to] (try (mapv #(LocalDate/parse %) [first-day last-day]) (catch DateTimeException _ (fail! 422 "Choose the first and the last day.")))]
+    (when (neg? (compare to from)) (fail! 422 "The last day is before the first."))
+    (when (or (neg? (compare from (LocalDate/now))) (pos? (compare to (.plusDays from 60)))) (fail! 422 "Time off begins today or later, and is up to 60 days."))
+    (db/insert! :time_off {:user_id (auth/id) :first (str from) :last (str to) :reason reason})
+    (channel/notify! "requests")))
+
+(defn ^:rpc ^{:permission "requests.review"} decide [^String kind ^long id ^boolean approve]
+  (let [[table owner] (case kind "swap" [:swaps :from_id] "off" [:time_off :user_id] (fail! 422 "There is no such request."))]
+    (db/transaction
+      (let [r (or (first (db/select table {:id id :status "pending"})) (fail! 409 "This was decided already."))]
+        (when (= (auth/id) (owner r)) (fail! 403 "Somebody else decides about your own request."))
+        (when (and (= kind "swap") approve)
+          (let [shift (shift-of (or (db/find :shifts (:shift_id r)) (fail! 404 "This shift is gone.")))
+                {:keys [blocked]} (check (assoc shift :employee (:to_id r)))]
+            (when (not= (:employee shift) (:from_id r)) (fail! 409 "The shift isn't theirs any more."))
+            (when (seq blocked) (fail! 409 (str/join " " blocked)))
+            (db/update! :shifts {:id (:id shift)} {:employee_id (:to_id r)})))
+        (db/update! table {:id id} {:status (if approve "approved" "rejected") :reviewer (:name (auth/user))})))
+    (channel/notify! "requests")
+    (channel/notify! "roster")
+    (requests)))

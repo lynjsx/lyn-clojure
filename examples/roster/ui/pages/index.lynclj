@@ -1,0 +1,133 @@
+(ns ui.pages.index
+  (:require [ui.lib.people :refer [money]]
+            [ui.lib.shifts :refer [claim-shift color-of hours move-shift publish-week start-filling week-roster worked]]))
+
+(defcomponent ^{:page "/"} ^:auth Week []
+  (let [week (page/query :week "")
+        plans (permitted? "shifts.manage")
+        roster (live "roster" (week-roster week))
+        toast (context :toast "")
+        department (state 0)
+        search (state "")
+        view (state :grid)
+        dragged (state nil)
+        over (state nil)
+        editing (state nil)
+        people (filter #(and (or (zero? department) (= department (:department %)))
+                             (str/includes? (str/lower-case (:name %)) (str/lower-case (str/trim search))))
+                       (:employees roster))
+        shown (filter #(or (zero? department) (= department (:department %))) (:shifts roster))
+        given (filter :employee shown)
+        open (remove :employee shown)
+        drafts (count (filter #(= "draft" (:status %)) shown))
+        put (fn [employee day]
+              (let [id dragged]
+                (set! dragged nil) (set! over nil)
+                (when id
+                  (try (let [{:keys [warnings]} (move-shift id employee day)]
+                         (set! toast (if (empty? warnings) "Moved." (str "Moved, but: " (str/join " " warnings)))))
+                       (catch Exception e (set! toast (ex-message e)))))))
+        claim (fn [id] (try (claim-shift id) (set! toast "The shift is yours.") (catch Exception e (set! toast (ex-message e)))))
+        publish (fn [] (try (set! toast (str (publish-week (:week roster)) " shifts are out.")) (catch Exception e (set! toast (ex-message e)))))
+        fill (fn [] (try (start-filling (:week roster)) (set! toast "Looking for people. The week shows them when it is done.") (catch Exception e (set! toast (ex-message e)))))
+        begin (fn [employee day]
+                (set! editing {:employee employee
+                               :department (or (some #(when (= employee (:id %)) (:department %)) (:employees roster)) (:id (first (:departments roster))))
+                               :day day :start "08:00" :finish "16:30" :pause 30 :status "draft" :notes ""}))]
+    (page/title! (str "Roster · " (:label roster)))
+    <div class="page">
+      <header class="page-head">
+        <div>
+          <div class="week-nav">
+            <a href={(str "/?week=" (:before roster))} class="btn btn-sm btn-ghost">← Before</a>
+            <h1 class="week-title">{(:label roster)}</h1>
+            <a href={(str "/?week=" (:after roster))} class="btn btn-sm btn-ghost">After →</a>
+            <a href="/" class="btn btn-sm btn-ghost">This week</a>
+          </div>
+          <p class="muted">{(if plans "Drag a shift to another day or person, or press a cell to add one" "Take an open shift, or ask for a swap")}</p>
+        </div>
+        <div class="head-actions">
+          {(when plans
+             <div class="head-actions">
+               <button type="button" class="btn btn-ghost fill" disabled={(empty? open)} on-click={(fill)}>⚡ Fill open shifts</button>
+               <button type="button" class="btn btn-ghost publish" disabled={(zero? drafts)} on-click={(publish)}>✓ Publish {drafts} drafts</button>
+               <button type="button" class="btn btn-primary new" on-click={(begin nil (:date (first (:days roster))))}>+ New shift</button>
+             </div>)}
+        </div>
+      </header>
+
+      <section class="kpi-strip">
+        <div class="kpi-card"><div class="kpi-label">Shifts with somebody</div><div class="kpi-val">{(count given)}</div><div class="kpi-sub">{drafts} of them drafts</div></div>
+        <div class="kpi-card"><div class="kpi-label">Open shifts</div><div class={["kpi-val" (when (seq open) "text-warn")]}>{(count open)}</div><div class="kpi-sub">Anybody may take them</div></div>
+        <div class="kpi-card"><div class="kpi-label">Hours</div><div class="kpi-val">{(hours (worked given))}</div><div class="kpi-sub">paid, without breaks</div></div>
+        {(when-let [cost (:cost roster)] <div class="kpi-card pay"><div class="kpi-label">Cost of the week</div><div class="kpi-val">{(money cost)}</div><div class="kpi-sub">all departments</div></div>)}
+      </section>
+
+      <section class="toolbar">
+        <div class="dept-pills">
+          <button type="button" class={["chip" (when (zero? department) "active")]} on-click={(set! department 0)}>All</button>
+          {(for [{:keys [id code color]} (:departments roster)]
+             <button key={id} type="button" class={["chip" (when (= department id) "active")]} on-click={(set! department id)}>
+               <span class="dot" style={{:background color}}></span>{code}
+             </button>)}
+        </div>
+        <div class="toolbar-right">
+          <input type="search" class="search-input" placeholder="Find somebody" aria-label="Find somebody" value={search} on-input={(set! search (:value event))} />
+          <div class="seg">
+            <button type="button" class={["seg-btn" (when (= view :grid) "active")]} on-click={(set! view :grid)}>Grid</button>
+            <button type="button" class={["seg-btn" (when (= view :cover) "active")]} on-click={(set! view :cover)}>Coverage</button>
+          </div>
+        </div>
+      </section>
+
+      {(if (= view :grid)
+         <div class="roster-wrap">
+           <table class="roster-table">
+             <thead>
+               <tr>
+                 <th class="col-emp">{(count people)} people</th>
+                 {(for [{:keys [date name label today weekend]} (:days roster)]
+                    <th key={date} class={["col-day" (when today "today") (when weekend "weekend")]}>
+                      <div class="day-head"><span class="day-dow">{name}</span><span class="day-num">{label}</span></div>
+                    </th>)}
+               </tr>
+             </thead>
+             <tbody>
+               <tr class="open-row">
+                 <td class="emp-cell"><div class="emp-title"><span class="open-badge">OPEN</span> <strong>Nobody yet</strong></div></td>
+                 {(for [{:keys [date]} (:days roster) :let [place (str "open " date)]]
+                    <td key={date} class={["shift-cell" (when (= over place) "today")]} on-drag-over={(when plans (set! over place))} on-drop={(put nil date)}>
+                      {(for [{:keys [id day department start finish notes] :as s} open :when (= day date)]
+                         <div key={id} class="shift-pill shift-open" draggable={(if plans "true" "false")} style={{:border-left-color (color-of department (:departments roster))}} on-drag-start={(set! dragged id)}>
+                           <div class="shift-top"><span class="shift-time">{start}-{finish}</span></div>
+                           <div class="shift-meta">{notes}</div>
+                           <div class="shift-actions">
+                             <button type="button" class="mini-btn mini-claim" on-click={(claim id)}>Take it</button>
+                             {(when plans <button type="button" class="mini-btn" on-click={(set! editing s)}>Edit</button>)}
+                           </div>
+                         </div>)}
+                    </td>)}
+               </tr>
+               {(for [p people]
+                  <PersonRow key={(:id p)} person={p} roster={roster} shifts={(filter #(= (:id p) (:employee %)) shown)} plans={plans} over={over}
+                             on-drag={(fn [id] (set! dragged id))} on-over={(fn [place] (set! over place))} on-put={(fn [day] (put (:id p) day))}
+                             on-edit={(fn [shift] (set! editing shift))} on-add={(fn [day] (begin (:id p) day))} />)}
+             </tbody>
+           </table>
+         </div>
+         <section class="panel">
+           <h2>Who is there, day by day</h2>
+           <div class="cov-grid">
+             {(for [{:keys [date name label]} (:days roster)
+                    :let [there (count (filter #(= date (:day %)) given))
+                          wanted (reduce + (map :target (filter #(or (zero? department) (= department (:id %))) (:departments roster))))]]
+                <div key={date} class="cov-card">
+                  <div class="cov-date">{name}, {label}</div>
+                  <div class="cov-num">{there} <span>/ {wanted} wanted</span></div>
+                  <div class="progress-track"><div class={["progress-fill" (when (< there wanted) "fill-warn")]} style={{:width (str (min 100 (quot (* 100 there) wanted)) "%")}}></div></div>
+                  <div class="small muted">{(if (< there wanted) (str (- wanted there) " missing") "Enough people")}</div>
+                </div>)}
+           </div>
+         </section>)}
+      {(when editing <ShiftEditor key={(or (:id editing) "new")} shift={editing} roster={roster} on-close={(fn [said] (set! editing nil) (when said (set! toast said)))} />)}
+    </div>))

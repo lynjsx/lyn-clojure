@@ -1,0 +1,44 @@
+(ns ui.pages.staff
+  (:require [ui.lib.people :refer [initials money profiles]]
+            [ui.lib.shifts :refer [color-of departments hours]]))
+
+(defcomponent ^{:page "/staff"} ^:auth Staff []
+  (page/title! "Staff · ShiftGrid")
+  (let [all (profiles "")
+        groups (departments)
+        department (state 0)
+        search (state "")
+        by-hours (state false)
+        found (filter #(and (or (zero? department) (= department (:department %)))
+                            (str/includes? (str/lower-case (str (:name %) " " (:title %))) (str/lower-case (str/trim search))))
+                      all)
+        shown (if by-hours (sort-by :planned > found) found)]
+    <div class="page">
+      <header class="page-head"><div><h1>Staff</h1><p class="muted">Hours of this week</p></div></header>
+      <section class="dept-cards">
+        {(for [{:keys [id name code color target]} groups]
+           <button type="button" class={["dept-card" (when (= department id) "active")]} on-click={(set! department (if (= department id) 0 id))}>
+             <div class="row-between"><strong><span class="dot" style={{:background color}}></span> {name}</strong><span class="pill pill-subtle">{code}</span></div>
+             <div class="small muted">{target} a day · {(count (filter #(= id (:department %)) all))} people</div>
+           </button>)}
+      </section>
+      <div class="toolbar">
+        <input type="search" class="search-input" placeholder="Name or title" aria-label="Name or title" value={search} on-input={(set! search (:value event))} />
+        <button type="button" class="btn btn-sm btn-ghost sort" on-click={(set! by-hours (not by-hours))}>{(if by-hours "By name" "By hours")}</button>
+      </div>
+      <div class="staff-grid">
+        {(for [{:keys [id name title department rate max-hours planned]} shown]
+           <article key={id} class="staff-card">
+             <div class="row-gap">
+               <div class="avatar" style={{:background (color-of department groups)}}>{(initials name)}</div>
+               <div><strong>{name}</strong><div class="small muted">{title}</div></div>
+             </div>
+             <div class="staff-stats">
+               {(when rate <div class="rate"><span class="muted">Rate</span><strong>{(money rate)}/h</strong></div>)}
+               <div><span class="muted">Limit</span><strong>{max-hours} h</strong></div>
+               <div><span class="muted">Planned</span><strong>{(hours planned)} h</strong></div>
+             </div>
+             <div class="progress-track"><div class={["progress-fill" (when (> planned (* 60 max-hours)) "fill-danger")]} style={{:width (str (min 100 (quot (* 100 planned) (* 60 max-hours))) "%")}}></div></div>
+           </article>)}
+      </div>
+    </div>))

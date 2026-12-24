@@ -1,0 +1,33 @@
+(ns ui.components.person-row
+  (:require [ui.lib.shifts :refer [color-of hours paid worked]]))
+
+;; One person's week. Shifts are dragged, dropped and pressed; the page knows what happens then.
+(defcomponent PersonRow [{:keys [person roster shifts plans over on-drag on-over on-put on-edit on-add]}]
+  (let [sum (worked shifts)
+        limit (* 60 (:max-hours person))]
+    <tr>
+      <td class="emp-cell">
+        <div class="emp-top">
+          <span class="dot" style={{:background (color-of (:department person) (:departments roster))}}></span> <strong>{(:name person)}</strong>
+          {(when (> sum limit) <span class="pill pill-danger">+{(hours (- sum limit))} h</span>)}
+        </div>
+        <div class="muted small">{(:title person)}</div>
+        <div class="util-row">
+          <div class="util-bar"><div class={["util-fill" (when (> sum limit) "over")]} style={{:width (str (min 100 (quot (* 100 sum) limit)) "%")}}></div></div>
+          <span class="small muted">{(hours sum)}/{(:max-hours person)} h</span>
+        </div>
+      </td>
+      {(for [{:keys [date name weekend]} (:days roster)
+             :let [off (contains? (:off person) date) place (str (:id person) " " date)]]
+         <td key={date} class={["shift-cell" (when weekend "weekend") (when (= over place) "today")]}
+             on-drag-over={(when plans (on-over place))} on-drop={(on-put date)}>
+           {(when off <div class="off-pill">Day off</div>)}
+           {(for [{:keys [id day status start finish department notes] :as shift} shifts :when (= day date)]
+              <button key={id} type="button" class={["shift-pill" (when (= status "draft") "shift-draft")]} draggable={(if plans "true" "false")} disabled={(not plans)}
+                      style={{:border-left-color (color-of department (:departments roster))}} on-drag-start={(on-drag id)} on-click={(on-edit shift)}>
+                <div class="shift-top"><span class="shift-time">{start}-{finish}</span>{(when (= status "draft") <span class="shift-dept">DRAFT</span>)}</div>
+                <div class="shift-meta">{(hours (paid shift))} h{(when (not= notes "") (str " · " notes))}</div>
+              </button>)}
+           {(when (and plans (not off)) <button type="button" class="cell-add" aria-label={(str "Add a shift for " (:name person) " on " name)} on-click={(on-add date)}>+</button>)}
+         </td>)}
+    </tr>))

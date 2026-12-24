@@ -1,0 +1,35 @@
+(ns ui.lib.people
+  (:require [app.demo :as demo]
+            [ui.lib.shifts :refer [week-roster worked]]))
+
+(defn ^:shared initials [name] (apply str (map first (take 2 (remove str/blank? (str/split name #" "))))))
+
+(defn ^:shared money "1234 cents as $12.34" [cents] (str "$" (quot cents 100) "." (format "%02d" (rem cents 100))))
+
+(defn- person [user] (select-keys user [:id :name :role :title]))
+(defn me [] (some-> (auth/user) person))
+
+(defn demo-people
+  "The accounts that the sign-in page and the sidebar offer. In production nobody sees them, unless it is a public demo."
+  []
+  (if (demo/open?) (mapv person (db/query "SELECT id, name, role, title FROM users ORDER BY id")) []))
+
+(defn profiles
+  "rate: cents an hour; it isn't there for those who may not see pay."
+  [week]
+  (let [by-person (group-by :employee (:shifts (week-roster week)))
+        pay (permitted? "pay.view")]
+    (vec (for [{:keys [id] :as user} (db/query "SELECT * FROM users ORDER BY name")]
+           (cond-> {:id id :name (:name user) :title (:title user) :department (:department_id user) :max-hours (:max_hours user) :planned (worked (by-person id))}
+             pay (assoc :rate (:rate_cents user)))))))
+
+(defn ^:rpc ^:public ^{:rate-limit [10]} sign-in-user [^String email ^String password]
+  (auth/sign-in! (or (auth/attempt (str/lower-case (str/trim email)) password) (fail! 401 "Invalid email or password."))))
+
+(defn ^:rpc ^:public ^{:rate-limit [30]} switch-user
+  "Takes an account of the demo without a password."
+  [^long id]
+  (when-not (demo/open?) (fail! 403 "Sign in with your email and password."))
+  (auth/sign-in! (or (db/find :users id) (fail! 404 "There is no such account."))))
+
+(defn ^:rpc ^:public sign-out-user [] (auth/sign-out!))

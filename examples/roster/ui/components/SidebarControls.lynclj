@@ -1,0 +1,30 @@
+(ns ui.components.sidebar-controls
+  (:require [ui.lib.people :refer [initials sign-out-user switch-user]]))
+
+;; Who is signed in, and in a demo the other accounts to take.
+(defcomponent SidebarControls [me others]
+  (let [open (state false)
+        toast (context :toast "")
+        take-over (fn [id]
+                    (try (switch-user id) (browser/navigate "/") (browser/reload)
+                         (catch Exception e (set! toast (ex-message e)))))]
+    <div class="persona-box">
+      <div class="persona-row">
+        <div class="avatar">{(initials (:name me))}</div>
+        <div class="persona-meta">
+          <div class="persona-name">{(:name me)}</div>
+          <div class="persona-role">{(:title me)}</div>
+        </div>
+      </div>
+      <div class="persona-actions">
+        {(when (seq others) <button type="button" class="btn btn-sm btn-ghost" on-click={(set! open (not open))}>{(if open "Close" "Switch")}</button>)}
+        <button type="button" class="btn btn-sm btn-ghost" on-click={(sign-out-user) (browser/navigate "/login")}>Sign out</button>
+      </div>
+      {(when open
+         <div class="persona-list">
+           {(for [{:keys [id name role]} others]
+              <button key={id} type="button" class={["persona-opt" (when (= id (:id me)) "current")]} on-click={(take-over id)}>
+                <span>{name}</span><span class="muted">{role}</span>
+              </button>)}
+         </div>)}
+    </div>))

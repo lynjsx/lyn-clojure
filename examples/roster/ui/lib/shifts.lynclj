@@ -1,0 +1,163 @@
+(ns ui.lib.shifts
+  (:import (java.time DateTimeException DayOfWeek Duration LocalDate LocalDateTime)
+           (java.time.format DateTimeFormatter)
+           (java.time.temporal TemporalAdjusters)
+           (java.util Locale)))
+
+;; A shift: {:id :employee :department :day :start :finish :pause :status :notes}. Without an employee it is open.
+
+(defn ^:shared minutes [time] (let [[h m] (str/split time #":")] (+ (* 60 (parse-long h)) (parse-long m))))
+
+(defn ^:shared paid
+  "Paid minutes. A shift that ends before it begins ends on the next day."
+  [{:keys [start finish pause]}]
+  (let [length (- (minutes finish) (minutes start))]
+    (max 0 (- (if (pos? length) length (+ length 1440)) pause))))
+
+(defn ^:shared hours "450 as 7.5" [minutes]
+  (let [whole (quot minutes 60) tenth (quot (* 10 (rem minutes 60)) 60)]
+    (if (zero? (rem minutes 60)) (str whole) (str whole "." tenth))))
+
+(defn ^:shared worked [shifts] (reduce + (map paid shifts)))
+
+(defn ^:shared color-of [department all] (or (some #(when (= department (:id %)) (:color %)) all) "#64748b"))
+
+(defn- date [text] (try (LocalDate/parse (str text)) (catch DateTimeException _ nil)))
+(defn monday ^LocalDate [week] (.with ^LocalDate (or (date week) (LocalDate/now)) (TemporalAdjusters/previousOrSame DayOfWeek/MONDAY)))
+(defn- days-of [week] (let [from (monday week)] (mapv #(.plusDays from %) (range 7))))
+
+(defn shift-of [row]
+  (assoc (select-keys row [:id :day :start :finish :pause :status :notes]) :employee (:employee_id row) :department (:department_id row)))
+
+(defn departments [] (db/query "SELECT id, code, name, color, target FROM departments ORDER BY id"))
+
+(def ^:private short-date (DateTimeFormatter/ofPattern "MMM d" Locale/ENGLISH))
+(def ^:private day-name (DateTimeFormatter/ofPattern "EEE" Locale/ENGLISH))
+
+(defn ^:rpc ^:auth week-roster
+  "The shifts of a week as the visitor may see them: drafts only for those who plan, the cost for those who may see pay."
+  [^String week]
+  (let [days (days-of week)
+        [first-day last-day] [(first days) (peek days)]
+        shifts (cond->> (map shift-of (db/query "SELECT * FROM shifts WHERE day BETWEEN ? AND ? ORDER BY day, start, id" (str first-day) (str last-day)))
+                 (not (permitted? "shifts.manage")) (remove #(= "draft" (:status %))))
+        off (db/query "SELECT user_id, first, last FROM time_off WHERE status = 'approved' AND first <= ? AND last >= ?" (str last-day) (str first-day))
+        users (db/query "SELECT id, name, title, department_id, max_hours, rate_cents FROM users ORDER BY department_id, name")
+        rates (into {} (map (juxt :id :rate_cents)) users)]
+    {:week (str first-day)
+     :label (str (.format first-day short-date) " - " (.format last-day short-date) " " (.getYear last-day))
+     :before (str (.minusWeeks first-day 1))
+     :after (str (.plusWeeks first-day 1))
+     :days (vec (for [day days] {:date (str day) :name (.format day day-name) :label (.format day short-date) :today (= day (LocalDate/now)) :weekend (>= (.getValue (.getDayOfWeek day)) 6)}))
+     :departments (departments)
+     :employees (vec (for [{:keys [id name title department_id max_hours]} users
+                           :let [mine (filter #(= id (:user_id %)) off)]]
+                       {:id id :name name :title title :department department_id :max-hours max_hours
+                        :off (into #{} (filter (fn [d] (some #(<= (compare (:first %) d) 0 (compare (:last %) d)) mine))) (map str days))}))
+     :shifts (vec shifts)
+     :cost (when (permitted? "pay.view") (reduce + (map #(quot (* (paid %) (get rates (:employee %) 0)) 60) shifts)))}))
+
+(defn- span
+  "When a shift begins and ends."
+  [{:keys [day start finish]}]
+  (let [at (fn [time] (let [m (minutes time)] (.atTime (LocalDate/parse day) (quot m 60) (rem m 60))))
+        [begin end] [(at start) (at finish)]]
+    [begin (if (pos? (compare end begin)) end (.plusDays ^LocalDateTime end 1))]))
+
+(defn- gap [a b] (.toHours (.abs (Duration/between a b))))
+
+(defn check
+  "Looks at what else the employee has: other shifts, days off, the hours of the week. :blocked are reasons to refuse the shift, :warnings aren't."
+  [{:keys [employee day] :as shift}]
+  (let [{:keys [name max_hours]} (when employee (db/find :users employee))]
+    (cond
+      (nil? employee) {:blocked [] :warnings []}
+      (nil? name) {:blocked ["There is no such employee."] :warnings []}
+      :else
+      (let [from (monday day)
+            [begin end] (span shift)
+            near (mapv shift-of (db/query "SELECT * FROM shifts WHERE employee_id = ? AND id <> ? AND day BETWEEN ? AND ?"
+                                          employee (or (:id shift) 0) (str (.minusDays from 1)) (str (.plusDays from 7))))
+            clashes? (fn [other] (let [[b e] (span other)] (and (neg? (compare begin e)) (neg? (compare b end)))))
+            tired? (fn [other] (let [[b e] (span other)] (< (min (gap e begin) (gap end b)) 10)))
+            week (+ (paid shift) (worked (filter #(<= (compare (str from) (:day %)) 0 (compare (str (.plusDays from 6)) (:day %))) near)))]
+        {:blocked (cond-> (vec (for [o near :when (clashes? o)] (str name " works " (:start o) "-" (:finish o) " on " (:day o) " already.")))
+                    (db/one "SELECT id FROM time_off WHERE user_id = ? AND status = 'approved' AND first <= ? AND last >= ?" employee day day)
+                    (conj (str name " has this day off.")))
+         :warnings (cond-> (vec (for [o near :when (and (not (clashes? o)) (tired? o))] (str "Less than 10 hours of rest beside the shift on " (:day o) ".")))
+                     (> week (* 60 max_hours)) (conj (str (hours week) " h in this week, over the limit of " max_hours " h.")))}))))
+
+(defn- valid
+  "The shift that somebody sent, looked at and in order. Nothing else that was sent along stays in it."
+  [shift]
+  (let [{:keys [employee start finish day department] :as shift} (merge {:notes ""} (select-keys shift [:id :employee :department :day :start :finish :pause :status :notes]))
+        time? #(and (string? %) (re-matches #"([01]\d|2[0-3]):[0-5]\d" %))]
+    (validate shift {:day "required|string" :status "required|in:draft,published,open" :notes "nullable|string|max:200" :pause "required|int|min:0|max:180"})
+    (when-not (and (time? start) (time? finish)) (fail! 422 "A time is written like 08:30."))
+    (when (not= day (str (date day))) (fail! 422 "There is no such day."))
+    (when-not (and (int? department) (db/find :departments department)) (fail! 422 "There is no such department."))
+    (when-not (or (nil? employee) (int? employee)) (fail! 422 "There is no such employee."))
+    ;; somebody's shift isn't open, and nobody's is
+    (-> shift
+        (assoc :status (cond (nil? employee) "open" (= "open" (:status shift)) "draft" :else (:status shift)))
+        (update :notes str/trim))))
+
+(defn ^:rpc ^{:permission "shifts.manage"} preview-shift [shift] (check (valid shift)))
+
+(defn ^:rpc ^{:permission "shifts.manage"} save-shift
+  "A shift without an :id is a new one."
+  [shift]
+  (let [{:keys [id employee department] :as shift} (valid shift)
+        found (db/transaction
+                (let [found (check shift)
+                      row (assoc (select-keys shift [:day :start :finish :pause :status :notes]) :employee_id employee :department_id department)]
+                  (when (seq (:blocked found)) (fail! 409 (str/join " " (:blocked found))))
+                  (if id
+                    (when (zero? (db/update! :shifts {:id id} row)) (fail! 404 "This shift is gone."))
+                    (db/insert! :shifts row))
+                  found))]
+    (channel/notify! "roster")
+    found))
+
+(defn- shift-by [id] (shift-of (or (db/find :shifts id) (fail! 404 "This shift is gone."))))
+
+(defn ^:rpc ^{:permission "shifts.manage"} move-shift
+  "A shift is dropped on another day or person."
+  [^long id employee ^String day]
+  (save-shift (assoc (shift-by id) :employee employee :day day)))
+
+(defn ^:rpc ^{:permission "shifts.manage"} delete-shift [^long id]
+  (when (zero? (db/delete! :shifts {:id id})) (fail! 404 "This shift is gone."))
+  (channel/notify! "roster"))
+
+(defn ^:rpc ^{:permission "shifts.manage"} publish-week [^String week]
+  (let [from (monday week) [a b] [(str from) (str (.plusDays from 6))]]
+    (db/execute! "UPDATE shifts SET status = 'published' WHERE status = 'draft' AND day BETWEEN ? AND ?" a b)
+    (channel/notify! "roster")
+    (db/value "SELECT count(*) FROM shifts WHERE status = 'published' AND day BETWEEN ? AND ?" a b)))
+
+(defn ^:rpc ^{:permission "shifts.claim"} claim-shift
+  "An open shift for whoever is signed in. Two people press at once: it is given to one."
+  [^long id]
+  (db/transaction
+    (let [shift (or (first (db/select :shifts {:id id :employee_id nil})) (fail! 409 "Somebody else has this shift now."))
+          {:keys [blocked]} (check (assoc (shift-of shift) :employee (auth/id)))]
+      (when (seq blocked) (fail! 409 (str/join " " blocked)))
+      (db/update! :shifts {:id id :employee_id nil} {:employee_id (auth/id) :status "published"})))
+  (channel/notify! "roster"))
+
+(defn ^:rpc ^{:permission "shifts.manage"} start-filling [^String week] (queue/dispatch! :fill-open-shifts {:week (str (monday week))}))
+
+(defn fill-open-shifts
+  "Gives each open shift to the first of its department who can take it without a warning."
+  [week progress]
+  (let [from (monday week)
+        open (mapv shift-of (db/query "SELECT * FROM shifts WHERE employee_id IS NULL AND day BETWEEN ? AND ? ORDER BY day" (str from) (str (.plusDays from 6))))]
+    (reduce
+      (fn [given [n {:keys [id department] :as shift}]]
+        (let [fits? (fn [who] (every? empty? (vals (check (assoc shift :employee who)))))
+              taker (first (filter fits? (map :id (db/select :users {:department_id department :role "staff"}))))]
+          (when taker (db/update! :shifts {:id id :employee_id nil} {:employee_id taker :status "draft"}))
+          (progress (inc n) (count open))
+          (if taker (inc given) given)))
+      0 (map-indexed vector open))))

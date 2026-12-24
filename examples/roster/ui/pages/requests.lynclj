@@ -1,0 +1,98 @@
+(ns ui.pages.requests
+  (:require [ui.lib.requests :refer [ask-for-swap ask-for-time-off decide my-shifts requests]])
+  (:import (java.time LocalDate)))
+
+(defcomponent ^{:page "/requests"} ^:auth Requests []
+  (page/title! "Swaps & time off · ShiftGrid")
+  (let [decides (permitted? "requests.review")
+        mine (my-shifts)
+        colleagues (db/query "SELECT id, name FROM users WHERE id <> ? ORDER BY name" (auth/id))
+        all (live "requests" (requests))
+        toast (context :toast "")
+        show (state "pending")
+        shift (state 0)
+        to (state 0)
+        why (state "")
+        first-day (state (str (.plusDays (LocalDate/now) 7)))
+        last-day (state (str (.plusDays (LocalDate/now) 8)))
+        reason (state "")
+        problem (state nil)
+        shown (filter #(or (= show "all") (= show (:status %))) all)
+        answer (fn [{:keys [kind id]} approve]
+                 (try (set! all (decide kind id approve))
+                      (set! toast (if approve "Approved." "Rejected."))
+                      (catch Exception e (set! toast (ex-message e)))))
+        swap (fn []
+               (try (ask-for-swap shift to why)
+                    (set! all (requests))
+                    (set! why "") (set! shift 0) (set! to 0) (set! problem nil)
+                    (set! toast "Your request is sent.")
+                    (catch Exception e (set! problem (ex-message e)))))
+        leave (fn []
+                (try (ask-for-time-off first-day last-day reason)
+                     (set! all (requests))
+                     (set! reason "") (set! problem nil)
+                     (set! toast "Your request is sent.")
+                     (catch Exception e (set! problem (ex-message e)))))]
+    <div class="page">
+      <header class="page-head">
+        <div><h1>Swaps &amp; time off</h1><p class="muted">{(if decides "What waits for your decision" "Your requests, and swaps with you")}</p></div>
+        <div class="seg">
+          {(for [s ["pending" "approved" "rejected" "all"]]
+             <button key={s} type="button" class={["seg-btn" (when (= show s) "active")]} on-click={(set! show s)}>{s}</button>)}
+        </div>
+      </header>
+      <section class="panel">
+        {(when (empty? shown) <p class="muted none">Nothing here.</p>)}
+        <div class="req-list">
+          {(for [{:keys [who status kind what reason reviewer mine] :as r} shown]
+             <div key={(:key r)} class="req-card">
+               <div class="row-between"><strong>{who}</strong><span class={(str "pill pill-" status)}>{status}</span></div>
+               <div class="small muted">{(if (= kind "swap") "Swap: " "Time off: ")}{what}</div>
+               <p class="req-reason">{reason}</p>
+               {(cond
+                  (and (= status "pending") decides (not mine))
+                  <div class="row-gap">
+                    <button type="button" class="btn btn-sm btn-primary" on-click={(answer r true)}>Approve</button>
+                    <button type="button" class="btn btn-sm btn-danger" on-click={(answer r false)}>Reject</button>
+                  </div>
+                  (not= reviewer "") <div class="small muted">Decided by {reviewer}</div>)}
+             </div>)}
+        </div>
+      </section>
+      {(when problem <div class="alert alert-danger" role="alert">{problem}</div>)}
+      <div class="two-col">
+        <section class="panel">
+          <h2>Swap a shift</h2>
+          {(if (empty? mine)
+             <p class="muted">You have no more shifts in this week.</p>
+             <form class="stack swap" on-submit={(swap)}>
+               <label class="field"><span>Your shift</span>
+                 <select name="shift" value={shift} on-change={(set! shift (parse-long (:value event)))}>
+                   <option value="0">Choose one</option>
+                   {(for [{:keys [id day start finish]} mine] <option value={id}>{day}, {start}-{finish}</option>)}
+                 </select>
+               </label>
+               <label class="field"><span>Who takes it</span>
+                 <select name="to" value={to} on-change={(set! to (parse-long (:value event)))}>
+                   <option value="0">Choose somebody</option>
+                   {(for [{:keys [id name]} colleagues] <option value={id}>{name}</option>)}
+                 </select>
+               </label>
+               <label class="field"><span>Why</span><input name="why" value={why} maxlength="300" on-input={(set! why (:value event))} /></label>
+               <button class="btn btn-primary">Ask</button>
+             </form>)}
+        </section>
+        <section class="panel">
+          <h2>Ask for time off</h2>
+          <form class="stack off" on-submit={(leave)}>
+            <div class="form-grid">
+              <label class="field"><span>First day</span><input name="first" type="date" value={first-day} on-input={(set! first-day (:value event))} /></label>
+              <label class="field"><span>Last day</span><input name="last" type="date" value={last-day} on-input={(set! last-day (:value event))} /></label>
+            </div>
+            <label class="field"><span>Why</span><input name="reason" value={reason} maxlength="300" on-input={(set! reason (:value event))} /></label>
+            <button class="btn btn-primary">Ask</button>
+          </form>
+        </section>
+      </div>
+    </div>))
