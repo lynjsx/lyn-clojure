@@ -668,6 +668,8 @@
             :else (do (r/some-form (fn [x] (when (core-named env x) (fail (str "(" (first x) " ...) belongs in the let at the top of the component, where it gets a name") x))) f)
                       (wrap (root env f))))))]
       (when (empty? (:body c)) (fail (str (:name c) " shows nothing: write its markup behind the parameters") c))
+      (when-let [v (let [f (last (:body c)) f (if (and (seq? f) (= 'let (first f))) (last f) f)] (when (and (vector? f) (keyword? (first f))) f))]
+        (fail (str "Markup is written as tags, not as a vector: <" (name (first v)) ">...</" (name (first v)) ">") (if (:line (meta v)) v c)))
       (let [x (body env (:body c))
             alive? (or (seq @events) (seq @texts) (seq @attrs) (seq @blocks) (seq @page) (seq @names))
             node (x)

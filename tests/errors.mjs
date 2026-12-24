@@ -64,6 +64,11 @@ const CASES = [
   ['call with an option that isn\'t one', comp('(let [t (call "/x" {:verb :post})] <p>{(:data t)}</p>)'), 3, ':verb'],
   ['a change of what an address answers', comp('(let [t (call "/x")] <p on-click={(set! t 1)}>{(:data t)}</p>)'), 3, 'isn\'t state'],
   ['an element in a textarea', comp('(let [n (state 1)] <textarea on-input={(set! n 2)}><b>x</b>{n}</textarea>)'), 3, 'text only'],
+  ['swap! on state', comp('(let [n (state 1)] <p on-click={(swap! n inc)}>{n}</p>)'), 3, '(set! n (inc n))'],
+  ['reset! on state', comp('(let [n (state 1)] <p on-click={(reset! n 2)}>{n}</p>)'), 3, '(set! n ...)'],
+  ['@ before state', comp('(let [n (state 1)] <p on-click={(set! n 2)}>{@n}</p>)'), 3, 'without the @'],
+  ['an atom of the server in a handler', comp('(let [n (atom 1)] <p on-click={(swap! n inc)}>{@n}</p>)'), 3, '(state ...)'],
+  ['a vector for markup', comp('[:div {:class "a"} "x"]'), 0, '<div>'],
 ];
 const only = process.argv[2];
 let i = 0;

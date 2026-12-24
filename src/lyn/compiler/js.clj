@@ -498,6 +498,14 @@
         n (count args)
         l (local env f)]
     (doseq [a args :when (instance? java.util.regex.Pattern a)] (check-regex a form))
+    ;; the habits of atoms: state is changed with set! and read by its name
+    (when-let [to (and (symbol? f) (nil? l) (symbol? (first args)) (#{'clojure.core/swap! 'clojure.core/reset! 'clojure.core/deref} (var-sym (resolved env f))) (local env (first args)))]
+      (when (#{:state :derived :server :alias} (:k to))
+        (let [x (first args) state? (= :state (:k to))]
+          (fail (cond (and state? (= 'deref (symbol (name f)))) (str "`" x "` is state and reads as itself: write " x ", without the @")
+                      state? (str "`" x "` is state, not an atom: (set! " x " " (if (= "reset!" (name f)) "...)" (str "(" (if (symbol? (second args)) (second args) "f") " " x "))")))
+                      :else (str "`" x "` is a value of the server: an atom stays there. What the page changes is state: (let [" x " (state ...)] ...), and (set! " x " ...) in a handler"))
+                form))))
     (when (and (symbol? f) (nil? l) (= "clojure.core" (some-> (resolved env f) var-sym namespace)))
       (let [k (symbol (name f))]
         (when (or (and (= 'into k) (= 3 n)) (when-let [least (with-items k)] (< n (long least))))

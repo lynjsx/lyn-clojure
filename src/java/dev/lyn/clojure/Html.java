@@ -1,5 +1,6 @@
 package dev.lyn.clojure;
 
+import clojure.lang.IDeref;
 import clojure.lang.IFn;
 import clojure.lang.IPersistentMap;
 import clojure.lang.Keyword;
@@ -40,6 +41,7 @@ public final class Html {
         if (v == null || v instanceof Boolean) return null;
         if (v instanceof String) return (String) v;
         if (v instanceof Map) throw new IllegalArgumentException("A map can't be shown on a page: show what is in it, as in {(:name user)}. It has " + few(((Map<?, ?>) v).keySet()));
+        if (v instanceof IDeref) throw new IllegalArgumentException("An atom, a delay or a future can't be shown on a page: show its value, as in {@visits}");
         if (v instanceof IFn && !(v instanceof Named)) throw new IllegalArgumentException("A function can't be shown on a page: call it, as in {(price item)}");
         return clojure.lang.RT.printString(v).isEmpty() ? "" : String.valueOf(clojure.lang.RT.var("clojure.core", "str").invoke(v));
     }
