@@ -197,7 +197,12 @@ public final class Host implements HostValues {
         try { f.invoke(); } finally { CONNECTION.set(before); }
     }
 
+    /** The app's folder; paths that its setup names begin there, wherever the server was started. */
+    private static volatile java.nio.file.Path root = java.nio.file.Path.of("");
+    public static java.nio.file.Path inApp(String path) { return root.resolve(path); }
+
     public void configure(String setup, LynApp app) {
+        root = app.config().root;
         String unit = LynBuilt.is() ? setup : (String) Compiler.fn("setup-namespace").invoke(app.config());
         if (unit == null) return;
         if (LynBuilt.is()) load(unit);

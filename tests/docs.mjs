@@ -148,11 +148,12 @@ const TESTS = {
     same([two.text('li'), one.find('input').value], ['Hello', ''], 'what one says the other reads');
     one.close(); two.close();
   },
-  async 'files-mail-cache'(s) {
+  async 'files-mail-cache'(s, dir) {
     const png = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(60)]);
     const send = (name, bytes) => ask(s, '/api/pictures', { method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=b' }, body: Buffer.concat([Buffer.from(`--b\r\nContent-Disposition: form-data; name="picture"; filename="${name}"\r\nContent-Type: image/png\r\n\r\n`), bytes, Buffer.from('\r\n--b--\r\n')]) });
     const ok = await send('../../me.png', png);
     check(ok.status === 201 && /^[\w-]+\.png$/.test(ok.json.name), 'a picture', ok.text);
+    check(fs.existsSync(path.join(dir, 'storage/pictures', ok.json?.name || 'x')), 'and it is kept in the app\'s folder');
     const link = new URL(ok.json?.link || '/x', s.base);
     same((await ask(s, link.pathname + link.search)).status, 200, 'its signed link');
     same((await send('me.png', Buffer.from('<html><script>1</script></html>'))).status, 422, 'a page that is called a picture');

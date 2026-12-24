@@ -107,5 +107,5 @@
   [file-or-f]
   (if (fn? file-or-f)
     (LynDb/register (reify java.util.function.Supplier (get [_] (LynDb/connectJdbc ^java.sql.Connection (file-or-f) "default"))))
-    (LynDb/connect (str file-or-f)))
+    (LynDb/connect (str (dev.lyn.clojure.Host/inApp (str file-or-f)))))
   nil)
