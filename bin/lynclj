@@ -23,5 +23,5 @@ APP=.
 for A in "$@"; do if [ -f "$A/lyn.json" ]; then APP="$A"; break; fi; done
 LIBS=""
 for J in "$APP"/lib/*.jar; do [ -f "$J" ] && LIBS="$LIBS:$J"; done
-exec "$JAVA" ${LYNCLJ_JAVA_OPTS:--Xmx768m} -XX:+UseSerialGC -XX:TieredStopAtLevel=4 -Xshare:auto -Dlynclj.home="$HOME_DIR" \
+exec "$JAVA" ${LYNCLJ_JAVA_OPTS:--Xmx768m} -XX:+UseSerialGC -XX:SoftRefLRUPolicyMSPerMB=20 -Xshare:auto -Dlynclj.home="$HOME_DIR" \
   -cp "$HOME_DIR/build/lynclj.jar$JARS$LIBS${LYNCLJ_CLASSPATH:+:$LYNCLJ_CLASSPATH}" dev.lyn.clojure.Main "$@"
