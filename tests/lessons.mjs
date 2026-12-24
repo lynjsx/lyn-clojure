@@ -1,5 +1,7 @@
 // What went wrong in other ports of Lyn before, and what an app's own mistakes do to the server: the numbers are those of
 // their list of lessons.
+import fs from 'node:fs';
+import path from 'node:path';
 import { app, serve, open, rpc, ask, run, check, same, done, sleep, stopAll, plain } from './lib.mjs';
 
 const said = async (name, code, more = {}) => { const r = await run(['check', app(name, { 'ui/pages/index.lynclj': code, ...more })]); return { ok: r.code === 0, out: r.out }; };
@@ -216,7 +218,53 @@ async function endless() {
   await s.stop();
 }
 
-const all = [browser, endless, lines, ownNames, locale, long];
+/** 185, 191: jobs and tasks that throw anything, in a process of their own that was started somewhere else */
+async function jobs() {
+  const dir = app('jobs', {
+    'app/setup.clj': `(ns app.setup (:require [lyn.queue :as queue] [lyn.schedule :as schedule] [lyn.storage :as storage] [lyn.env :as env]))
+(defn deep [n] (inc (deep n)))
+(defn configure [_]
+  (storage/local! :notes "storage/notes" "/notes")
+  (queue/job! :write (fn [{:keys [name words]}] (storage/put! :notes name (.getBytes (pr-str words (env/get "WORD")))) nil))
+  (queue/job! :error {:tries 1} (fn [_] (throw (Error. "an Error"))))
+  (queue/job! :deep {:tries 1} (fn [_] (deep 1)))
+  (schedule/every-minute! :broken (fn [] (throw (Error. "a broken task"))))
+  (schedule/every-minute! :fine (fn [] (println "a fine task"))))
+`,
+    'ui/pages/index.lynclj': `(defn ^:rpc ^:public start [] (mapv #(queue/dispatch! % {:name "a.txt" :words {:a #{:b} "c" [1 nil]}}) [:error :deep :write]))
+(defn ^:rpc ^:public numbers [] (select-keys (queue/stats) [:failed :pending :running]))
+(defn ^:rpc ^:public reasons [] (mapv :error (queue/failed)))
+(defcomponent Home [] <p on-click={(do (start) (numbers) (reasons))}>x</p>)
+`, '.env': 'WORD=here\n',
+  }, { bootstrap: 'app/setup.clj', queue_worker: false });
+  const s = await serve(dir);
+  check((await rpc(s, 'start')).status === 200, 'jobs are queued');
+  const w = await run(['queue:work', dir, '--once'], { cwd: '/' });
+  check(w.code === 0, '191: the worker goes on after an Error', w.out.slice(0, 600));
+  const file = path.join(dir, 'storage/notes/a.txt');
+  same(fs.existsSync(file) && fs.readFileSync(file, 'utf8'), '{:a ["b"], :c [1 nil]} "here"', '185: a job runs in the app\'s folder; what it is given is data as JSON has it');
+  const why = (await rpc(s, 'reasons')).text;
+  check(/an Error/.test(why) && /StackOverflow/i.test(why), 'why jobs have failed', why);
+  await s.stop();
+  const t = await run(['schedule:run', dir], { cwd: '/' });
+  check(/a fine task/.test(t.out) && /a broken task/.test(t.out), 'a task that throws doesn\'t hold up the others', t.out.slice(0, 600));
+}
+
+/** A guard on a layout is one for every page inside; the function that a page calls has its own */
+async function layouts() {
+  const s = await serve(app('layouts', {
+    'ui/pages/index.lynclj': '(defcomponent Home [] <p>home</p>)\n',
+    'ui/pages/inside/layout.lynclj': '(defcomponent ^:auth Inside [children] <section>{children}</section>)\n',
+    'ui/pages/inside/index.lynclj': '(defcomponent Start [] <p>secret-start</p>)\n',
+    'ui/pages/inside/deep/[id].lynclj': '(defcomponent Deep [^long id] <p>secret {id}</p>)\n',
+    'ui/pages/inside/open.lynclj': '(defcomponent ^:public Open [] <p>secret-open</p>)\n',
+  }));
+  same((await ask(s, '/')).status, 200, 'a page outside');
+  for (const u of ['/inside', '/inside/', '/inside/deep/7', '/inside/open']) { const r = await ask(s, u); check(r.status === 401 && !r.text.includes('secret'), `a guard on a layout: ${u}`, `${r.status} ${r.text.slice(0, 200)}`); }
+  await s.stop();
+}
+
+const all = [browser, endless, jobs, layouts, lines, ownNames, locale, long];
 const only = process.argv[2];
 await Promise.all([0, 1].map(async () => { for (let f; (f = all.shift());) if (!only || f.name === only) try { await f(); } catch (e) { check(false, f.name, String(e.stack || e)); } }));
 stopAll();
