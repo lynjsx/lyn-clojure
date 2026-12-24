@@ -317,8 +317,8 @@ if (wanted('forum')) {
   await nora.click('.solve');
   await milo.until(() => milo.find('.post.answer') && /1/.test(milo.all('.like')[1].textContent), 'the answer and the like, on the other page');
   await milo.click(milo.all('.hide')[1]);
-  await nora.until(() => nora.find('.gone'), 'the post is taken away');
-  check(!/Yes, it can/.test(nora.text('.thread')) && !nora.find('.post.answer') && /Yes, it can/.test(milo.text('.thread')), 'forum: only moderators read it now');
+  await nora.until(() => nora.find('.gone') && !/Yes, it can/.test(nora.text('.thread')) && !nora.find('.post.answer'), 'the post is taken away');
+  await milo.until(() => /Yes, it can/.test(milo.text('.thread')), 'moderators still read it');
   await milo.click('.lock');
   await nora.until(() => nora.find('.closed') && !nora.find('form.reply'), 'the thread is closed');
   same([...nora.errors, ...milo.errors], [], 'forum: no errors');
