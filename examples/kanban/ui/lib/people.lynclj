@@ -1,0 +1,41 @@
+(ns ui.lib.people
+  (:require [app.demo :as demo]))
+
+(defn ^:shared initials
+  "MC for Maya Chen."
+  [name]
+  (->> (str/split name #" ") (remove str/blank?) (take 2) (map #(str/upper-case (subs % 0 1))) (apply str)))
+
+(defn person
+  "What a page may know of an account."
+  [row]
+  (select-keys row [:id :name :role :title :color :capacity]))
+
+(defn people [] (mapv person (db/select :users {} {:order :id})))
+
+(defn demo-people
+  "The accounts that the sign-in page and the sidebar offer. In production nobody sees them, unless it is a public demo."
+  []
+  (if (demo/open?) (people) []))
+
+(defn note! "Written into the list of what happened." [what]
+  (db/insert! :activity {:who (:name (auth/user) "Somebody") :what what}))
+
+(defn ^:rpc ^:public ^{:rate-limit [10]} sign-in-user [^String email ^String password]
+  (auth/sign-in! (or (auth/attempt (str/lower-case (str/trim email)) password) (fail! 401 "Invalid email or password."))))
+
+(defn ^:rpc ^:public ^{:rate-limit [30]} switch-user
+  "Takes an account of the demo without a password."
+  [^long id]
+  (when-not (demo/open?) (fail! 403 "Sign in with your email and password."))
+  (auth/sign-in! (or (db/find :users id) (fail! 404 "There is no such account."))))
+
+(defn ^:rpc ^:public sign-out-user [] (auth/sign-out!))
+
+(defn ^:rpc ^{:permission "users.manage"} add-person [^String name ^String email ^String role ^String password]
+  (let [clean (validate {:name (str/trim name) :email (str/lower-case (str/trim email)) :role role :password password}
+                        {:name "required|string|max:80" :email "required|email|max:200" :role "required|in:admin,lead,member" :password "required|string|min:8|max:200"})]
+    (when (seq (db/select :users {:email (:email clean)})) (fail! 422 "There is an account with this email already."))
+    (db/insert! :users (assoc (select-keys clean [:name :email :role]) :password (auth/hash-password password) :title "New here" :color "#475569" :capacity 16))
+    (note! (str "added " (:name clean)))
+    (people)))

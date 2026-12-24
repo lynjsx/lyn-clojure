@@ -1,0 +1,28 @@
+(ns ui.api.admin
+  (:require [app.reports :as reports]
+            [ui.lib.numbers :refer [events overdue]]
+            [ui.lib.people :refer [add-person people]]
+            [ui.lib.tasks :refer [projects]]))
+
+(defn ^{:admin {:group "Dashboard" :type :stats :title "The board" :order 1}} admin-numbers []
+  {"Open tasks" (reduce + (map :open (projects))) "Late" (overdue) "People" (count (people)) "Exports" (db/count :exports)})
+
+(defn ^{:admin {:group "Dashboard" :type :chart :title "Tasks by priority" :order 2}} admin-by-priority []
+  (db/query "SELECT priority AS label, count(*) AS value FROM tasks GROUP BY priority ORDER BY value DESC"))
+
+(defn ^{:admin {:group "People" :type :table :title "Accounts" :order 3}} admin-accounts [] (people))
+
+(defn ^{:admin {:group "People" :type :form :title "New account" :order 4
+                :fields {:role {:label "Role" :options ["member=Member" "lead=Lead" "admin=Admin"]}
+                         :password {:type "password" :help "At least 8 characters"}}}}
+  admin-new-account [^String name ^String email ^String role ^String password]
+  (add-person name email role password)
+  (str name " can sign in now."))
+
+(defn ^{:admin {:group "Work" :type :log :title "What happened" :order 5}} admin-log []
+  (for [{:keys [at who what]} (events 50)] {:time at :level "info" :message (str who " " what)}))
+
+(defn ^{:admin {:group "Work" :type :action :title "Count the sprints of today" :order 6}} admin-count []
+  (let [running (db/select :sprints {:status "active"})]
+    (doseq [s running] (reports/snapshot! (:id s)))
+    (str (count running) " sprints counted.")))

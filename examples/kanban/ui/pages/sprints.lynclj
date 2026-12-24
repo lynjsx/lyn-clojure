@@ -1,0 +1,39 @@
+(ns ui.pages.sprints
+  (:require [ui.lib.numbers :refer [set-sprint sprints-of]]
+            [ui.lib.tasks :refer [board-of projects tasks-of]]))
+
+(defcomponent ^{:page "/sprints"} ^:auth Sprints []
+  (let [project (:project (board-of (page/query :project "SFL")))
+        by-sprint (group-by :sprint_id (tasks-of (:id project)))
+        may (permitted? "sprints.manage")
+        sprints (state (sprints-of (:id project)))
+        toast (context :toast "")
+        change (fn [id status]
+                 (try (set! sprints (set-sprint id status))
+                      (catch Exception e (set! toast (ex-message e)))))]
+    (page/title! (str "Sprints · " (:code project)))
+    <div class="page">
+      <header class="page-head">
+        <h1>Sprints</h1>
+        <div class="head-actions">{(for [{:keys [code]} (projects)] <a href={(str "/sprints?project=" code)} class={["chip" (when (= code (:code project)) "active")]}>{code}</a>)}</div>
+      </header>
+      <div class="sprint-stack">
+        {(for [{:keys [id name goal starts ends status total finished]} sprints]
+           <section key={id} class="panel sprint">
+             <div class="row-between">
+               <div><h2>{name}</h2><p class="small muted">{goal} · {starts} to {ends}</p></div>
+               <div class="row-gap">
+                 <span class={(str "pill pill-" status)}>{status}</span>
+                 {(when (and may (= status "planned")) <button type="button" class="btn btn-sm btn-primary" on-click={(change id "active")}>Start</button>)}
+                 {(when (and may (= status "active")) <button type="button" class="btn btn-sm" on-click={(change id "finished")}>Finish</button>)}
+               </div>
+             </div>
+             <div class="progress-track"><div class="progress-fill" style={{:width (str (if (zero? total) 0 (quot (* 100 finished) total)) "%")}}></div></div>
+             <div class="small muted">{finished} of {total} points are done</div>
+             <div class="sprint-rows">
+               {(for [{:keys [code title points] :as t} (by-sprint id)]
+                  <div key={(:id t)} class="sprint-row"><span><span class="task-code">{code}</span> {title}</span><span class="pts-pill">{points} pts</span></div>)}
+             </div>
+           </section>)}
+      </div>
+    </div>))

@@ -1,0 +1,67 @@
+(ns ui.pages.insights
+  (:require [ui.lib.numbers :refer [burndown by-priority events start-export take-snapshot]]
+            [ui.lib.tasks :refer [board-of projects]]))
+
+(defcomponent ^{:page "/insights"} ^{:permission "insights.view"} Insights []
+  (let [project (:project (board-of (page/query :project "SFL")))
+        code (:code project)
+        days (state (burndown (:id project)))
+        export (state nil)
+        toast (context :toast "")]
+    (page/title! (str "Insights · " code))
+    <div class="page">
+      <header class="page-head">
+        <div>
+          <div class="row-gap"><span class="proj-key-badge" style={{:background (:color project)}}>{code}</span><h1>Insights</h1></div>
+          <p class="muted">How the work is spread, what is left of the sprint, and what happened</p>
+        </div>
+        <div class="head-actions">
+          {(for [p (projects)] <a href={(str "/insights?project=" (:code p))} class={["chip" (when (= (:code p) code) "active")]}>{(:code p)}</a>)}
+          <button type="button" class="btn btn-ghost" on-click={(set! days (take-snapshot code)) (set! toast "The sprint of today is written down.")}>Count today</button>
+          {(when (permitted? "insights.export") <button type="button" class="btn btn-primary" on-click={(set! export (start-export code))}>Export tasks</button>)}
+        </div>
+      </header>
+
+      {(when-let [{:keys [status percent file]} export]
+         <div class="alert alert-ok row-between">
+           <span>Export: {status}, {percent} %</span>
+           {(when file <a class="btn btn-sm btn-primary" href={(str "/api/exports/" file)} data-reload="true">Download</a>)}
+         </div>)}
+
+      <div class="two-col">
+        <section class="panel">
+          <h2>By priority</h2>
+          <div class="bar-list">
+            {(for [{:keys [name count percent]} (by-priority (:id project))]
+               <div class="bar-row">
+                 <div class="row-between small"><strong>{name}</strong><span>{count} ({percent}%)</span></div>
+                 <div class="progress-track"><div class={(str "progress-fill prio-bg-" name)} style={{:width (str percent "%")}}></div></div>
+               </div>)}
+          </div>
+        </section>
+        <section class="panel">
+          <h2>What runs by itself</h2>
+          <div class="cron-list">
+            {(for [{:keys [name line]} (schedule/tasks)] <div class="cron-row"><div class="row-between"><strong>{name}</strong><code class="cron-expr">{line}</code></div></div>)}
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <h2>Points left in the sprint</h2>
+        {(when (empty? days) <p class="small muted">Nothing has been counted yet.</p>)}
+        <div class="bar-list burndown">
+          {(for [{:keys [day remaining total]} days]
+             <div key={day} class="bar-row">
+               <div class="row-between small"><strong>{day}</strong><span>{remaining} of {total}</span></div>
+               <div class="progress-track"><div class="progress-fill" style={{:width (str (if (zero? total) 0 (quot (* 100 remaining) total)) "%")}}></div></div>
+             </div>)}
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>What happened</h2>
+        <div class="activity-list">{(for [{:keys [who what at]} (events 12)] <div class="activity-row"><span><strong>{who}</strong> {what}</span><span class="small muted">{at}</span></div>)}</div>
+      </section>
+      <SizeCheck />
+    </div>))

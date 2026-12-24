@@ -1,0 +1,45 @@
+(ns ui.pages.team
+  (:require [ui.lib.numbers :refer [loads]]
+            [ui.lib.people :refer [add-person initials]]))
+
+;; A form that only admins see; the server asks again who it is.
+(defcomponent NewPerson []
+  (let [name (state "") email (state "") role (state "member") password (state "")
+        problems (state {})
+        toast (context :toast "")
+        add (fn []
+              (try
+                (add-person name email role password)
+                (set! toast (str name " can sign in now."))
+                (set! name "") (set! email "") (set! password "") (set! problems {})
+                (catch Exception e (set! problems (or (:errors (ex-data e)) {:name (ex-message e)})))))]
+    <form class="panel new-person" on-submit={(add)}>
+      <h2>New account</h2>
+      <div class="form-grid-2">
+        <label class="field"><span>Name</span><input type="text" value={name} on-input={(set! name (:value event))} />{(when-let [p (:name problems)] <small class="text-danger">{p}</small>)}</label>
+        <label class="field"><span>Email</span><input type="email" value={email} on-input={(set! email (:value event))} />{(when-let [p (:email problems)] <small class="text-danger">{p}</small>)}</label>
+        <label class="field"><span>Role</span><select value={role} on-change={(set! role (:value event))}><option value="member">Member</option><option value="lead">Lead</option><option value="admin">Admin</option></select></label>
+        <label class="field"><span>Password</span><input type="password" autocomplete="new-password" value={password} on-input={(set! password (:value event))} />{(when-let [p (:password problems)] <small class="text-danger">{p}</small>)}</label>
+      </div>
+      <div><button class="btn btn-primary">Add</button></div>
+    </form>))
+
+(defcomponent ^{:page "/team"} ^:auth Team []
+  (page/title! "Team · SprintFlow")
+  <div class="page">
+    <header class="page-head"><div><h1>Team</h1><p class="muted">Points of the running sprints, against what everybody has room for</p></div></header>
+    <div class="team-grid">
+      {(for [{:keys [person points tasks]} (loads) :let [{:keys [name title color capacity]} person]]
+         <section class="panel">
+           <div class="row-gap">
+             <div class="avatar" style={{:background color}}>{(initials name)}</div>
+             <div><strong>{name}</strong><div class="small muted">{title}</div></div>
+           </div>
+           <div class="util-bar-wrap">
+             <div class="row-between small"><span>{points} of {capacity} points</span><span>{tasks} {(if (= 1 tasks) "task" "tasks")}</span></div>
+             <div class="progress-track"><div class={["progress-fill" (when (> points capacity) "fill-danger")]} style={{:width (str (min 100 (quot (* 100 points) capacity)) "%")}}></div></div>
+           </div>
+         </section>)}
+    </div>
+    {(when (permitted? "users.manage") <NewPerson />)}
+  </div>)

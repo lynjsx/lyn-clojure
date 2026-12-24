@@ -1,0 +1,125 @@
+(ns ui.pages.index
+  (:require [ui.lib.people :refer [initials people]]
+            [ui.lib.tasks :refer [add-task board-of move-task priorities]]))
+
+(defn ^:shared matches?
+  "Whether the title or the code of a task has the text in it."
+  [task text]
+  (let [wanted (str/lower-case (str/trim text))]
+    (or (str/includes? (str/lower-case (:title task)) wanted) (str/includes? (str/lower-case (:code task)) wanted))))
+
+(defn ^:shared points-of [tasks] (reduce + (map :points tasks)))
+
+(defcomponent ^{:page "/"} ^:auth Index []
+  (let [start (board-of (page/query :project "SFL"))
+        project (:project start)
+        team (people)
+        by-id (into {} (map (juxt :id identity) team))
+        may-add (permitted? "tasks.create")
+        board (state start)
+        priority (state nil)
+        owner (state nil)
+        search (state "")
+        adding (state nil)
+        title (state "")
+        dragged (state nil)
+        over (state nil)
+        before (state nil)
+        opened (state nil)
+        toast (context :toast "")
+
+        tasks (:tasks board)
+        shown (filter #(and (or (nil? priority) (= priority (:priority %))) (or (nil? owner) (= owner (:owner_id %))) (matches? % search)) tasks)
+        in-column (group-by :column_id shown)
+        all-in-column (frequencies (map :column_id tasks))
+        finished (set (map :id (filter :done (:columns board))))
+        open (remove #(finished (:column_id %)) tasks)
+        detail (first (filter #(= opened (:id %)) tasks))
+
+        drop-in (fn [column]
+                  (let [id dragged place before]
+                    (set! dragged nil) (set! over nil) (set! before nil)
+                    (when (and id (not= id place))
+                      (try (set! board (move-task id column (or place 0)))
+                           (catch Exception e (set! toast (ex-message e)))))))
+        add (fn [column]
+              (try (set! board (add-task column title))
+                   (set! title "") (set! adding nil)
+                   (catch Exception e (set! toast (ex-message e)))))]
+    (page/title! (str (:name project) " · SprintFlow"))
+    <div class="page">
+      <header class="page-head">
+        <div>
+          <div class="row-gap"><span class="proj-key-badge" style={{:background (:color project)}}>{(:code project)}</span><h1>{(:name project)}</h1></div>
+          <p class="muted">{(:about project)}</p>
+        </div>
+      </header>
+
+      <div class="kpi-strip">
+        <div class="kpi-card"><div class="kpi-label">Open tasks</div><div class="kpi-val">{(count open)}</div><div class="kpi-sub">of {(count tasks)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Points left</div><div class="kpi-val">{(points-of open)}</div><div class="kpi-sub">of {(points-of tasks)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Urgent</div><div class="kpi-val">{(count (filter #(= "urgent" (:priority %)) open))}</div><div class="kpi-sub">still open</div></div>
+        <div class="kpi-card"><div class="kpi-label">Nobody's yet</div><div class="kpi-val">{(count (remove :owner_id open))}</div><div class="kpi-sub">without an owner</div></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="filter-group">
+          <button type="button" class={["chip" (when-not priority "active")]} on-click={(set! priority nil)}>All</button>
+          {(for [p priorities] <button key={p} type="button" class={["chip" (when (= p priority) "active")]} on-click={(set! priority p)}><span class={(str "prio-dot prio-" p)}></span>{p}</button>)}
+        </div>
+        <div class="toolbar-right">
+          <select class="compact-select" aria-label="Owner" value={(or owner "")} on-change={(set! owner (parse-long (:value event)))}>
+            <option value="">Everybody</option>
+            {(for [p team] <option value={(:id p)}>{(:name p)}</option>)}
+          </select>
+          <input type="search" class="search-input" placeholder="Search" aria-label="Search" value={search} on-input={(set! search (:value event))} />
+        </div>
+      </div>
+
+      <section class="kanban-board">
+        {(for [{:keys [id name color most]} (:columns board)
+               :let [cards (in-column id) full (and (pos? most) (> (all-in-column id 0) most))]]
+           <div key={id} class={["kanban-col" (when (= over id) "drop-target") (when full "wip-exceeded")]}
+                on-drag-over={(set! over id) (set! before nil)} on-drop={(drop-in id)}>
+             <div class="col-head">
+               <div class="row-gap">
+                 <span class="dot" style={{:background color}}></span>
+                 <h2 class="col-title">{name}</h2>
+                 <span class={["col-count" (when full "wip-warn")]}>{(count cards)}{(when (pos? most) (str "/" most))}</span>
+               </div>
+               {(when may-add <button type="button" class="icon-btn" title="Quick-add task" on-click={(set! adding id) (set! title "")}>+</button>)}
+             </div>
+             {(when (= adding id)
+                <form class="quick-form" on-submit={(add id)}>
+                  <input type="text" class="quick-input" placeholder="What has to be done?" aria-label="Title" required value={title} on-input={(set! title (:value event))} />
+                  <div class="row-gap">
+                    <button class="btn btn-sm btn-primary">Add</button>
+                    <button type="button" class="btn btn-sm btn-ghost" on-click={(set! adding nil)}>Cancel</button>
+                  </div>
+                </form>)}
+             <div class="col-cards">
+               {(for [t cards]
+                  <article key={(:id t)} draggable="true"
+                           class={["task-card" (str "prio-border-" (:priority t)) (when (= dragged (:id t)) "dragging") (when (and (= before (:id t)) (not= dragged (:id t))) "drop-before")]}
+                           on-click={(set! opened (:id t))}
+                           on-drag-start={(set! dragged (:id t)) (browser/set-drag-data (:code t))}
+                           on-drag-over={(browser/stop-propagation) (set! over id) (set! before (:id t))}
+                           on-drop={(browser/stop-propagation) (drop-in id)}
+                           on-drag-end={(set! dragged nil) (set! over nil) (set! before nil)}>
+                    <div class="card-top"><span class="task-code">{(:code t)}</span><span class={(str "type-pill type-" (:kind t))}>{(:kind t)}</span></div>
+                    <div class="card-title">{(:title t)}</div>
+                    <div class="card-foot">
+                      <div class="card-meta">
+                        <span class={(str "prio-dot prio-" (:priority t))} title={(:priority t)}></span>
+                        <span class="pts-pill">{(:points t)} pts</span>
+                        {(when (pos? (:comments t)) <span class="meta-tag">{(:comments t)} said</span>)}
+                      </div>
+                      {(when-let [p (by-id (:owner_id t))] <span class="mini-avatar" style={{:background (:color p)}} title={(:name p)}>{(initials (:name p))}</span>)}
+                    </div>
+                  </article>)}
+               {(when (empty? cards) <div class="empty-col">Drop a task here</div>)}
+             </div>
+           </div>)}
+      </section>
+      {(when detail <TaskDrawer key={(:id detail)} task={detail} team={team} on-change={(fn [new-board] (set! board new-board))} on-close={(set! opened nil)} />)}
+    </div>))

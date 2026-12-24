@@ -1,0 +1,16 @@
+(ns ui.pages.jobs)
+
+(defcomponent ^{:page "/jobs"} ^:auth Jobs []
+  (page/title! "Background jobs · SprintFlow")
+  (let [failed (queue/failed)]
+    <div class="page">
+      <header class="page-head"><div><h1>Background jobs</h1><p class="muted">Exports are written here. <code>lynclj queue:work</code> runs them in a process of their own.</p></div></header>
+      <div class="kpi-strip">
+        {(for [[name n] (queue/stats) :when (number? n)] <div class="kpi-card"><div class="kpi-label">{name}</div><div class="kpi-val">{n}</div></div>)}
+      </div>
+      <section class="panel">
+        <h2>Failed</h2>
+        {(when (empty? failed) <p class="small muted">None.</p>)}
+        {(for [{:keys [name error]} failed] <div class="cron-row"><strong>{name}</strong><span class="small text-danger">{error}</span></div>)}
+      </section>
+    </div>))

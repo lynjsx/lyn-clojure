@@ -816,18 +816,41 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
   const rows = (x) => (Array.isArray(raw(x)) ? Array.from(raw(x)) : []);
 
   // --- what markup shows
-  const nodes = new WeakMap();
+  const plans = new WeakMap();
+  /** Parsed HTML as what __pe.h takes; null when only the parsed nodes themselves will do. */
+  function planOf(n) {
+    if (n.nodeType === 3) return n.nodeValue;
+    if (n.nodeType !== 1) return undefined;
+    if (/^(script|base|template)$/i.test(n.localName)) return null;
+    const attrs = {};
+    for (const { name, value } of Array.from(n.attributes)) { if (/^(on|srcdoc$|data-pe-)/i.test(name)) return null; attrs[name] = value; }
+    const kids = [];
+    for (const k of n.childNodes) { const x = planOf(k); if (x === null) return null; if (x !== undefined) kids.push(x); }
+    return { tag: n.localName, attrs, kids };
+  }
+  const grow = (x) => (typeof x === 'string' ? x : global.__pe.h(x.tag, x.attrs, ...x.kids.map(grow)));
+  /** HTML that the server made or that is trusted. The same value may stand in many places: each gets nodes of its own. */
   function markup(v) {
-    let made = nodes.get(v);
-    if (!made) {
+    let plan = plans.get(v);
+    if (!plan) {
       const box = document.createElement('template');
       box.innerHTML = v.$h;
-      made = Array.from(box.content.childNodes);
-      nodes.set(v, made);
-      if (v.$h.includes('data-pe-id')) queueMicrotask(() => lyn.hydrateAll());
+      const parts = Array.from(box.content.childNodes, planOf).filter((x) => x !== undefined);
+      plan = parts.includes(null) || !global.__pe ? { nodes: Array.from(box.content.childNodes) } : { parts };
+      plans.set(v, plan);
+      // (a component of the page is in it: there is one of it, with its state)
+      if (plan.nodes && v.$h.includes('data-pe-id')) queueMicrotask(() => lyn.hydrateAll());
     }
-    return made;
+    return plan.nodes || plan.parts.map(grow);
   }
+  /** Markup that a name holds may stand in two places, or be there again at the next change: each time it is new. */
+  const used = new WeakSet();
+  const again = (v) => {
+    if (!(v instanceof modules.blocks.VNode)) return Array.isArray(v) ? v.map(again) : v;
+    const n = Object.assign(Object.create(Object.getPrototypeOf(v)), v, { el: v.tag === '#node' ? v.el : null, vals: null, nodes: null, holes: null });
+    if (Array.isArray(v.children)) n.children = v.children.map(again);
+    return n;
+  };
   function show(x) {
     if (x === null || x === undefined || typeof x === 'boolean') return null;
     if (typeof x === 'string') return x;
@@ -835,7 +858,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     if (Array.isArray(x)) return x.map(show);
     if (x instanceof PMap) return fail('IllegalArgumentException', 'A map can\'t be shown on a page: show what is in it, as in {(:name user)}');
     if (isColl(x)) return [...x].map(show);
-    if (modules.blocks && x instanceof modules.blocks.VNode) return x;
+    if (modules.blocks && x instanceof modules.blocks.VNode) { if (used.has(x)) return again(x); used.add(x); return x; }
     if (typeof x === 'function') return fail('IllegalArgumentException', 'A function can\'t be shown on a page: call it');
     if (typeof x === 'object' && x.nodeType) return x;
     return str1(x);
@@ -916,7 +939,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
   const raising = (e) => (e instanceof Error ? e : new CljError('ClassCastException', pr(e) + ' can\'t be thrown: (throw (ex-info "..." {}))'));
   const noCase = (v) => fail('IllegalArgumentException', 'No matching clause: ' + str1(v));
 
-  const clj = { kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, failure, noCase, c, str: strFns, sets, b, wire, read, pr };
+  const clj = { kw, sym, chr, ratio, regex, uuid, big, dbl, vec, map, list, set: setSlot, setOf: set, t, r, w, rows, get, call, give, bound, eq, and, or, lazy, each, fn, fns, restOf, asMap, show, text: plainText, attr, classes, styles, rawHtml, key, event, rpc, catches, caught, raising, now: (e) => { current = e; }, failure, noCase, c, str: strFns, sets, b, wire, read, pr };
   global.__clj = clj;
   return clj;
 });

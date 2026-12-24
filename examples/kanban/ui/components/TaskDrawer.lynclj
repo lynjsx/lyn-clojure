@@ -1,0 +1,63 @@
+(ns ui.components.task-drawer
+  (:require [ui.lib.tasks :refer [add-comment comments delete-task kinds priorities save-task]]))
+
+(defn ^:shared problem-of
+  "What a server function said about the first field that is wrong, or its message."
+  [e]
+  (or (first (vals (:errors (ex-data e)))) (ex-message e)))
+
+;; One task, to read, to change and to talk about.
+(defcomponent TaskDrawer [task team on-change on-close]
+  (let [title (state (:title task))
+        about (state (:about task))
+        priority (state (:priority task))
+        kind (state (:kind task))
+        points (state (:points task))
+        owner (state (:owner_id task))
+        said (state nil)
+        draft (state "")
+        problem (state nil)
+        save (fn []
+               (try (on-change (save-task (:id task) {:title title :about about :priority priority :kind kind :points points :owner_id owner}))
+                    (on-close)
+                    (catch Exception e (set! problem (problem-of e)))))
+        remove-it (fn []
+                    (when (browser/confirm (str "Delete " (:code task) "?"))
+                      (try (on-change (delete-task (:id task)))
+                           (on-close)
+                           (catch Exception e (set! problem (problem-of e))))))
+        talk (fn []
+               (try (set! said (add-comment (:id task) draft))
+                    (set! draft "")
+                    (catch Exception e (set! problem (problem-of e)))))]
+    <div class="drawer-backdrop">
+      <div class="drawer-panel" role="dialog" aria-label={(:code task)}>
+        <div class="drawer-head"><strong>{(:code task)}</strong><button type="button" class="icon-btn" aria-label="Close" on-click={(on-close)}>×</button></div>
+        <div class="drawer-body">
+          {(when problem <div class="alert alert-danger" role="alert">{problem}</div>)}
+          <form class="stack" on-submit={(save)}>
+            <label class="field"><span>Title</span><input type="text" required value={title} on-input={(set! title (:value event))} /></label>
+            <label class="field"><span>What it is about</span><textarea rows="3" value={about} on-input={(set! about (:value event))} /></label>
+            <div class="form-grid-2">
+              <label class="field"><span>Priority</span><select value={priority} on-change={(set! priority (:value event))}>{(for [p priorities] <option value={p}>{p}</option>)}</select></label>
+              <label class="field"><span>Kind</span><select value={kind} on-change={(set! kind (:value event))}>{(for [k kinds] <option value={k}>{k}</option>)}</select></label>
+              <label class="field"><span>Points</span><input type="number" min="0" max="100" value={points} on-input={(set! points (or (parse-long (:value event)) 0))} /></label>
+              <label class="field"><span>Owner</span><select value={(or owner "")} on-change={(set! owner (parse-long (:value event)))}><option value="">Nobody</option>{(for [p team] <option value={(:id p)}>{(:name p)}</option>)}</select></label>
+            </div>
+            <div class="row-between">
+              <button class="btn btn-primary save">Save</button>
+              <button type="button" class="btn btn-danger" on-click={(remove-it)}>Delete</button>
+            </div>
+          </form>
+          <hr class="sep" />
+          <div class="drawer-section">
+            <div class="row-between"><h3>Comments</h3>{(when-not said <button type="button" class="btn btn-sm load-comments" on-click={(set! said (comments (:id task)))}>Show {(:comments task)}</button>)}</div>
+            <div class="comment-list">{(for [{:keys [id who body at]} said] <div key={id} class="comment-card"><strong>{who}</strong> <span class="small muted">{at}</span><p>{body}</p></div>)}</div>
+            <form class="inline-form" on-submit={(talk)}>
+              <input type="text" placeholder="Say something" aria-label="Comment" value={draft} on-input={(set! draft (:value event))} />
+              <button class="btn btn-sm" disabled={(str/blank? draft)}>Send</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>))

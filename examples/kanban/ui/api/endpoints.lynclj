@@ -1,0 +1,21 @@
+(ns ui.api.endpoints
+  (:require [app.reports :refer [tasks-as-csv]]
+            [ui.lib.people :refer [people]]
+            [ui.lib.tasks :refer [board-of]]))
+
+(defn- csv [text file]
+  (http/response text {:type "text/csv; charset=utf-8" :download (str file ".csv")}))
+
+(defn- project-of [request] (or (http/query request :project) "SFL"))
+
+(defn ^{:get "/api/health"} ^:public health [] {:ok true :app "kanban"})
+(defn ^{:get "/api/board"} ^:auth board-json [request] (board-of (project-of request)))
+(defn ^{:get "/api/tasks"} ^:auth tasks-json [request] {:tasks (:tasks (board-of (project-of request)))})
+
+(defn ^{:get "/api/export.csv"} ^{:permission "insights.export"} export-csv [request]
+  (let [code (get-in (board-of (project-of request)) [:project :code])] (csv (tasks-as-csv code) code)))
+
+(defn ^{:get "/api/exports/{id}"} ^{:permission "insights.export"} exported [^long id]
+  (let [{:keys [content project]} (or (db/find :exports id) (fail! 404 "This export is gone."))] (csv content project)))
+
+(defn ^{:get "/api/admin/users"} ^{:permission "users.manage"} users-json [] {:users (people)})

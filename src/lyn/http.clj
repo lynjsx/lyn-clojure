@@ -13,3 +13,10 @@
 (defn redirect ([location] (redirect location 302)) ([location status] (LynResponse/redirectLocal location (int status))))
 (defn use! "Runs f around each request, in app/setup.clj: (http/use! app (fn [request next] ... (next)))." [^dev.lyn.http.LynApp app f]
   (.use app (reify dev.lyn.http.LynApp$Middleware (apply [_ request next] (f request (fn ([] (.apply next request)) ([r] (.apply next r))))))) nil)
+(defn response "Text with a type, a status, headers, or a name for a download: (http/response csv {:type \"text/csv\" :download \"tasks.csv\"})."
+  [text {:keys [type status headers download]}]
+  (let [^LynResponse r (LynResponse/text (str text) (int (or status 200)))]
+    (when type (.put (.headers r) "Content-Type" type))
+    (when download (.put (.headers r) "Content-Disposition" (str "attachment; filename=\"" (.replaceAll (str download) "[^A-Za-z0-9._-]" "_") "\"")))
+    (doseq [[k v] headers] (.put (.headers r) (str (symbol k)) (str v)))
+    r))

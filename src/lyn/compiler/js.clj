@@ -710,6 +710,8 @@
         event? (or (r/some-form #(= 'event %) forms) false)
         pre (case event "submit" "e.preventDefault(); " "drop" "e.preventDefault(); " "dragover" "e.preventDefault(); " "")
         prop? (= event :prop)
+        ;; (browser/stop-propagation) and its like ask which event it is, also in a function that the handler calls
+        pre (if (or prop? (and one? (constant? form))) pre (str "$.now(e); " pre))
         ev (if prop? "e" "$.event(e)")
         waits (fn [f] (waits? env f))]
     (cond

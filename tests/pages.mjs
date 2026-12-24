@@ -87,6 +87,7 @@ const files = {
       <input id="box" type="checkbox" checked={(= n 100)} on-change={(set! n (if (:checked event) 100 0))} />
       <select id="sel" value={(str n)} on-change={(set! n (parse-long (:value event)))}><option>0</option><option>1</option><option>100</option></select>
       <button id="log" on-click={(doseq [x (range 3)] (set! error (str error x)))}>log</button>
+      <p id="twice">{(let [mark <i class={(str "m" n)}>{n}</i>] (if (even? n) <span>{mark}{mark}</span> [mark mark mark]))}</p>
       <button id="throw" on-click={(set! n (/ 1 0))}>throw</button>
     </main>))
 `,
@@ -158,6 +159,9 @@ const s = await serve(app('pages', files), { command: 'dev' });
   same([p.text('#n'), p.find('#box').checked, p.find('#sel').value], ['n is 200', true, '100'], 'keys, checkbox and select follow');
   p.find('#box').click(); await p.idle(); same(p.text('#n'), 'n is 0', 'a checkbox');
   await p.type('#sel', '1'); same(p.text('#n'), 'n is 2', 'a select');
+  same(p.text('#twice'), '111', 'markup with a name stands in several places');
+  await p.type('#sel', '100'); same([p.text('#twice'), p.all('#twice .m100').length], ['100100', 2], 'and changes in all of them');
+  await p.type('#sel', '1'); same(p.text('#twice'), '111', 'and back');
   await p.click('#log'); same(p.text('#error'), '012', 'doseq in a handler');
   await p.click('#throw');
   same(p.text('#n'), 'n is 2', 'an exception in a handler leaves the page as it was');

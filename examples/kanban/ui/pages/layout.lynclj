@@ -1,0 +1,42 @@
+(ns ui.pages.layout
+  (:require [ui.lib.people :refer [demo-people person]]
+            [ui.lib.tasks :refer [projects]]))
+
+(def menu [["/" "◫" "Board"] ["/sprints" "⟳" "Sprints"] ["/team" "◎" "Team"] ["/insights" "◩" "Insights"] ["/jobs" "⚡" "Background jobs"]])
+
+(defcomponent Layout [children]
+  (page/title! "SprintFlow")
+  (page/head! <><link rel="stylesheet" href="/style.css" /><meta name="viewport" content="width=device-width, initial-scale=1" /></>)
+  (let [user (auth/user)
+        here (page/path)]
+    (if (or (nil? user) (= here "/login"))
+      <div class="app-shell auth-shell"><main class="main-area auth-main">{children}</main></div>
+      <div class="app-shell">
+        <aside class="sidebar">
+          <div class="brand">
+            <span class="brand-mark">SF</span>
+            <div>
+              <div class="brand-name">SprintFlow</div>
+              <div class="brand-sub">Kanban in Lyn Clojure</div>
+            </div>
+          </div>
+          <div class="nav-section">Workspace</div>
+          <nav class="nav-list">
+            {(for [[path icon title] menu]
+               <a href={path} class={["nav-item" (when (= here path) "active")]}><span class="nav-ic">{icon}</span><span>{title}</span></a>)}
+          </nav>
+          <div class="nav-section">Projects</div>
+          <div class="proj-list">
+            {(for [{:keys [code name color open]} (projects)]
+               <a href={(str "/?project=" code)} class="proj-item">
+                 <span class="dot" style={{:background color}}></span>
+                 <span class="proj-name">{name}</span>
+                 <span class="proj-badge">{open}</span>
+               </a>)}
+          </div>
+          <div class="sidebar-spacer"></div>
+          <SidebarControls me={(person user)} others={(demo-people)} />
+        </aside>
+        <main class="main-area">{children}</main>
+        <ToastBar />
+      </div>)))

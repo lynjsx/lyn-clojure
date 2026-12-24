@@ -1,0 +1,54 @@
+(ns ui.lib.numbers
+  (:require [app.reports :as reports]
+            [ui.lib.people :refer [note! people]]
+            [ui.lib.tasks :refer [priorities projects]]))
+
+(defn sprints-of [project]
+  (db/query "SELECT s.*, coalesce(sum(t.points), 0) AS total, coalesce(sum(CASE WHEN c.done = 1 THEN t.points END), 0) AS finished
+             FROM sprints s LEFT JOIN tasks t ON t.sprint_id = s.id LEFT JOIN columns c ON c.id = t.column_id WHERE s.project_id = ? GROUP BY s.id ORDER BY s.starts DESC" project))
+
+(defn ^:rpc ^{:permission "sprints.manage"} set-sprint [^long id ^String status]
+  (when-not (#{"active" "finished"} status) (fail! 422 "A sprint is started or finished."))
+  (let [{project :project_id name :name} (or (db/find :sprints id) (fail! 404 "There is no such sprint."))]
+    (when (and (= status "active") (seq (db/select :sprints {:project_id project :status "active"}))) (fail! 409 "Finish the sprint that is running first."))
+    (db/transaction
+      ;; what isn't done goes back to the backlog
+      (when (= status "finished")
+        (reports/snapshot! id)
+        (db/execute! "UPDATE tasks SET sprint_id = NULL WHERE sprint_id = ? AND column_id IN (SELECT id FROM columns WHERE done = 0)" id))
+      (db/update! :sprints {:id id} {:status status})
+      (note! (str (if (= status "active") "started " "finished ") name)))
+    (sprints-of project)))
+
+(defn by-priority [project]
+  (let [counts (into {} (map (juxt :priority :n)) (db/query "SELECT priority, count(*) AS n FROM tasks WHERE project_id = ? GROUP BY priority" project))
+        all (max 1 (reduce + (vals counts)))]
+    (for [p priorities :let [n (counts p 0)]] {:name p :count n :percent (quot (* 100 n) all)})))
+
+(defn burndown [project]
+  (db/query "SELECT n.day, n.remaining, n.total FROM snapshots n JOIN sprints s ON s.id = n.sprint_id WHERE s.project_id = ? AND s.status = 'active' ORDER BY n.day" project))
+
+(defn ^:rpc ^{:permission "insights.view"} take-snapshot [^String project]
+  (let [{id :id} (or (first (filter #(= project (:code %)) (projects))) (fail! 404 (str "There is no project " project ".")))]
+    (doseq [s (db/select :sprints {:project_id id :status "active"})] (reports/snapshot! (:id s)))
+    (burndown id)))
+
+(defn events [limit] (db/query "SELECT id, who, what, created_at AS at FROM activity ORDER BY id DESC LIMIT ?" limit))
+
+(defn loads []
+  (let [open (group-by :owner_id (db/query "SELECT t.owner_id, sum(t.points) AS points, count(*) AS tasks FROM tasks t JOIN columns c ON c.id = t.column_id
+                                            JOIN sprints s ON s.id = t.sprint_id WHERE c.done = 0 AND s.status = 'active' GROUP BY t.owner_id"))]
+    (for [p (people)] (merge {:person p :points 0 :tasks 0} (first (open (:id p)))))))
+
+(defn overdue [] (db/value "SELECT count(*) FROM tasks t JOIN columns c ON c.id = t.column_id WHERE c.done = 0 AND t.due < date('now')"))
+
+;; An export runs in the queue; the page asks for its progress
+(defn- export-of [job]
+  (let [{:keys [percent status]} (or (queue/progress job) (fail! 404 "There is no such job."))]
+    {:job job :percent percent :status status :file (when (= status "completed") (db/value "SELECT max(id) FROM exports"))}))
+
+(defn ^:rpc ^{:permission "insights.export"} start-export [^String project]
+  (when-not (some #(= project (:code %)) (projects)) (fail! 404 (str "There is no project " project ".")))
+  (let [job (queue/dispatch! :export-tasks {:project project})]
+    (queue/work-next!) ; a small demo has no worker of its own beside it; a real app runs `lynclj queue:work`
+    (export-of job)))

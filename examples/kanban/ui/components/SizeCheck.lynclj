@@ -1,0 +1,24 @@
+(ns ui.components.size-check)
+
+(defn ^:rpc ^:public check-task-size
+  "What the planning rules say about a task of this size."
+  [^long points]
+  (if (>= points 8) "Split this task" "Fits in one sprint"))
+
+;; Asks the server and shows the answer: the if follows the state in the browser.
+(defcomponent SizeCheck []
+  (let [points (state 1)
+        answer (state "")]
+    <div class="panel" style="margin-top:16px">
+      {(if (not= answer "")
+         <div>
+           <strong>{answer}</strong>
+           {" "}<button type="button" class="btn btn-sm" on-click={(set! answer "")}>Change</button>
+         </div>
+         <div>
+           <strong>Task size:</strong> {points} points
+           {" "}<button type="button" class="btn btn-sm" disabled={(<= points 1)} on-click={(set! points (dec points))}>Less</button>
+           {" "}<button type="button" class="btn btn-sm" on-click={(set! points (inc points))}>More</button>
+           {" "}<button type="button" class="btn btn-sm btn-primary" on-click={(set! answer (check-task-size points))}>Check the size</button>
+         </div>)}
+    </div>))

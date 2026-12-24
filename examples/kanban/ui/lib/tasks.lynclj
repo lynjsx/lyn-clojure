@@ -1,0 +1,81 @@
+(ns ui.lib.tasks
+  (:require [ui.lib.people :refer [note!]]))
+
+(def ^:shared priorities ["urgent" "high" "medium" "low"])
+(def ^:shared kinds ["feature" "bug" "chore" "spike"])
+
+(defn projects []
+  (db/query "SELECT p.id, p.code, p.name, p.about, p.color,
+               (SELECT count(*) FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.project_id = p.id AND c.done = 0) AS open
+             FROM projects p ORDER BY p.id"))
+
+(defn tasks-of [project]
+  (db/query "SELECT t.id, t.code, t.title, t.about, t.priority, t.kind, t.points, t.owner_id, t.due, t.column_id, t.sprint_id,
+               (SELECT count(*) FROM comments WHERE task_id = t.id) AS comments
+             FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.project_id = ? ORDER BY c.position, t.position, t.id" project))
+
+(defn board-of [code]
+  (let [project (or (first (filter #(= code (:code %)) (projects))) (fail! 404 (str "There is no project " code ".")))]
+    {:project project
+     :columns (mapv #(update % :done pos?) (db/query "SELECT id, name, color, most, done FROM columns WHERE project_id = ? ORDER BY position" (:id project)))
+     :tasks (tasks-of (:id project))}))
+
+(defn- task-row [id]
+  (or (db/one "SELECT t.*, p.code AS project FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?" id) (fail! 404 "This task is gone.")))
+
+(defn ^:rpc ^:auth load-board [^String project] (board-of project))
+
+(defn ^:rpc ^{:permission "tasks.create"} add-task [^long column-id ^String title]
+  (let [clean (str/trim title)
+        _ (when-not (<= 1 (count clean) 160) (fail! 422 "A task needs a title of up to 160 characters."))
+        column (or (db/one "SELECT c.*, p.code FROM columns c JOIN projects p ON p.id = c.project_id WHERE c.id = ?" column-id) (fail! 404 "This column is gone."))
+        project (:project_id column)]
+    (db/transaction
+      ;; the number is taken first: two people who add a task at the same time get two numbers
+      (db/execute! "UPDATE projects SET next_number = next_number + 1 WHERE id = ?" project)
+      (let [code (str (:code column) "-" (db/value "SELECT next_number - 1 FROM projects WHERE id = ?" project))]
+        (db/insert! :tasks {:project_id project :column_id column-id :code code :title clean :priority "medium" :kind "feature" :points 1 :owner_id (auth/id)
+                            :position (db/value "SELECT coalesce(max(position), -1) + 1 FROM tasks WHERE column_id = ?" column-id)})
+        (note! (str "added " code " to " (:name column)))))
+    (board-of (:code column))))
+
+(defn ^:rpc ^{:permission "tasks.edit"} move-task
+  "Puts a task into a column, before another one or, with 0, at the end."
+  [^long id ^long column-id ^long before]
+  (let [row (task-row id)
+        column (or (first (db/select :columns {:id column-id :project_id (:project_id row)})) (fail! 404 "This column is gone."))]
+    (db/transaction
+      (let [others (map :id (db/query "SELECT id FROM tasks WHERE column_id = ? AND id <> ? ORDER BY position, id" column-id id))
+            [above below] (split-with #(not= before %) others)]
+        (doseq [[i task] (map-indexed vector (concat above [id] below))]
+          (db/update! :tasks {:id task} {:column_id column-id :position i})))
+      (when (not= column-id (:column_id row)) (note! (str "moved " (:code row) " to " (:name column)))))
+    (board-of (:project row))))
+
+(defn ^:rpc ^{:permission "tasks.edit"} save-task [^long id task]
+  (let [row (task-row id)
+        clean (validate (update (select-keys task [:title :about :priority :kind :points]) :title #(str/trim (str %)))
+                        {:title "required|string|max:160" :about "string|max:4000" :priority (str "in:" (str/join "," priorities)) :kind (str "in:" (str/join "," kinds)) :points "integer|min:0|max:100"})
+        owner (:owner_id task)]
+    (when (and owner (not (db/find :users owner))) (fail! 422 "There is no such person."))
+    (db/update! :tasks {:id id} (assoc clean :owner_id owner))
+    (note! (str "changed " (:code row)))
+    (board-of (:project row))))
+
+(defn ^:rpc ^{:permission "tasks.delete"} delete-task [^long id]
+  (let [row (task-row id)]
+    (db/transaction
+      (db/delete! :comments {:task_id id})
+      (db/delete! :tasks {:id id})
+      (note! (str "deleted " (:code row))))
+    (board-of (:project row))))
+
+(defn ^:rpc ^:auth comments [^long task-id]
+  (db/query "SELECT c.id, u.name AS who, c.body, c.created_at AS at FROM comments c JOIN users u ON u.id = c.user_id WHERE c.task_id = ? ORDER BY c.id" task-id))
+
+(defn ^:rpc ^{:permission "tasks.edit"} add-comment [^long task-id ^String body]
+  (task-row task-id)
+  (let [clean (str/trim body)]
+    (when-not (<= 1 (count clean) 2000) (fail! 422 "A comment has 1 to 2000 characters."))
+    (db/insert! :comments {:task_id task-id :user_id (auth/id) :body clean})
+    (comments task-id)))
