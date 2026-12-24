@@ -112,6 +112,21 @@ const files = {
       <button id="set" on-click={(when admin (set! open (boolean (:phone user))))} >set</button>
     </main>))
 `,
+  'ui/lib/tree.lynclj': `(ns ui.lib.tree)
+(defcomponent Node [{:keys [node depth on-pick] :or {depth 0}}]
+  (let [open (state (< depth 1))]
+    <li data-depth={depth}>
+      <button class="t" on-click={(set! open (not open))}>{(if open "-" "+")}</button>
+      <button class="n" on-click={(on-pick (:name node))}>{(:name node)}</button>
+      {(when (and open (seq (:children node)))
+         <ul>{(for [c (:children node)] <Node key={(:name c)} node={c} depth={(inc depth)} on-pick={on-pick} />)}</ul>)}
+    </li>))
+`,
+  'ui/pages/tree.lynclj': `(ns ui.pages.tree (:require [ui.lib.tree :refer [Node]]))
+(def data {:name "root" :children [{:name "a" :children [{:name "a1"} {:name "a2"}]} {:name "b"}]})
+(defcomponent ^{:page "/tree"} Tree []
+  (let [picked (state [])] <main><ul><Node node={data} on-pick={(fn [n] (set! picked (conj picked n)))} /></ul><p id="picked">{(str/join " " picked)}</p></main>))
+`,
   'ui/pages/sorted.lynclj': `(ns ui.pages.sorted)
 (defn ^:rpc ^:public kind [x] (str (sorted? x) (vec x)))
 (defcomponent ^{:page "/sorted"} Sorted []
@@ -251,6 +266,13 @@ for (const [admin, there] of [['0', false], ['1', true]]) {
   same([p.text('#s'), p.text('#m'), p.find('#area').value], ['box cup pot', '2 4 5 6 8 10 12 14 16 18 20', '3 words: box'], 'they stay sorted when the page changes them');
   same(p.text('#said'), 'true["box" "cup" "pot"]', 'and when they go to the server');
   check(/1/.test(p.text('#problems')) && !p.text('#problems').startsWith('['), 'the problems of a field are one text', p.text('#problems'));
+}
+{
+  const p = await open(s, '/tree');
+  await p.click(p.all('.t')[1]);
+  same(p.all('li').map(e => e.dataset.depth), ['0', '1', '2', '2', '1'], 'a component that draws itself');
+  await p.click(p.all('.n')[3]); await p.click(p.all('.n')[0]);
+  same(p.text('#picked'), 'a2 root', 'a handler that is handed on by its name');
 }
 await s.stop();
 done('pages');

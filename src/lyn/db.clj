@@ -9,7 +9,11 @@
 
 (set! *warn-on-reflection* true)
 
-(defn connection "The connection that the other functions use." ^LynDb$Conn [] (or (.get Host/CONNECTION) (LynDb/connection)))
+(defn connection "The connection that the other functions use." ^LynDb$Conn []
+  (or (.get Host/CONNECTION)
+      (try (LynDb/connection)
+           (catch IllegalStateException e
+             (throw (if (str/starts-with? (str (ex-message e)) "No LynDb") (IllegalStateException. "The app has no database. Name one in lyn.json: \"database\": \"database/app.sqlite\"") e))))))
 
 (defn- in-value [v]
   (cond (or (keyword? v) (symbol? v)) (str (symbol v)) (ratio? v) (double v) (instance? clojure.lang.BigInt v) (biginteger v)

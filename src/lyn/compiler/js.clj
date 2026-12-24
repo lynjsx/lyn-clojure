@@ -737,7 +737,9 @@
           (:fn :lfn) (let [nm ((:fn-name (:hooks env)) env form l) n (:arity (get (:locals env) form))]
                        (str "(s, p, e) => { " pre "return " nm "(s, p" (if (= 0 n) "" (str ", " ev)) "); }"))
           :prop (str "(s, p, e) => { " pre "return $.give(" (:js l) ", s, p, " ev "); }")
-          (fail (str "`" form "` isn't a function: a handler is code, as in on-click={(set! open true)}, or a function") form)))
+          ;; a handler prop that nobody gave, as in a call of it
+          (if (and (#{:server :alias} (:k l)) (handler-name? form)) (str "(s, p, e) => { " pre "return null; }")
+          (fail (str "`" form "` isn't a function: a handler is code, as in on-click={(set! open true)}, or a function") form))))
       (and one? (symbol? form)) (fail (str "Write what should happen: on-click={(" form ")}") form)
       (and one? (constant? form)) (fail "A handler is code, as in on-click={(set! open true)}" (or (r/place form) x))
       :else
