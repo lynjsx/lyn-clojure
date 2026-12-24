@@ -1,0 +1,88 @@
+(ns ui.lib.money)
+
+(def largest-loan 500000)
+
+(defn ^:shared money
+  "123456 cents as $1,234.56"
+  [cents]
+  (let [all (abs cents)] (str (when (neg? cents) "-") "$" (format "%,d.%02d" (quot all 100) (rem all 100)))))
+
+(defn ^:shared cents
+  "\"1,250.5\" as 125050 cents; nil when it isn't an amount above zero."
+  [text]
+  (when-let [[_ whole part] (re-matches #"(\d{1,7})(?:\.(\d{0,2}))?" (str/replace (str/trim text) "," ""))]
+    (let [all (+ (* 100 (parse-long whole)) (parse-long (subs (str part "00") 0 2)))]
+      (when (<= 1 all 100000000) all))))
+
+(defn ^:shared monthly
+  "What is paid each month: rounded up, so that nothing is left at the end."
+  [amount months]
+  (if (< months 1) 0 (quot (+ amount months -1) months)))
+
+(defn- balance [member account] (db/value "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE member_id = ? AND account = ?" member account))
+(defn- today [] (str (java.time.LocalDate/now)))
+(defn- write! [member account amount note] (db/insert! :entries {:member_id member :account account :amount amount :note note :by_id (auth/id) :day (today)}))
+
+(defn- loan
+  "due: what is still to be paid back. mine: the loan is the visitor's, who can't decide about it."
+  [row]
+  (assoc (select-keys row [:id :member :amount :months :purpose :status])
+         :due (if (= "approved" (:status row)) (- (balance (:member_id row) "loan")) 0)
+         :mine (= (:member_id row) (auth/id))))
+
+(def ^:private loans-sql "SELECT l.*, u.name AS member FROM loans l JOIN users u ON u.id = l.member_id WHERE ")
+
+(defn ^:rpc ^:auth my-book
+  "The visitor's own book. There is no parameter for whose: nobody reads another member's this way."
+  []
+  (let [me (auth/id)]
+    {:savings (balance me "savings")
+     :due (- (balance me "loan"))
+     :lines (db/query "SELECT id, day, account, note, amount FROM entries WHERE member_id = ? ORDER BY id DESC LIMIT 50" me)
+     :loans (mapv loan (db/query (str loans-sql "l.member_id = ? ORDER BY l.id DESC") me))}))
+
+(defn- amount-of [text] (or (cents text) (fail! 422 "Write an amount, such as 1,250.00.")))
+
+(defn ^:rpc ^:auth ^{:rate-limit [10]} ask-for-loan [^String amount ^long months ^String purpose]
+  (let [sum (amount-of amount) why (str/trim purpose) me (auth/id)]
+    (cond
+      (> sum largest-loan) (fail! 422 (str "A loan is up to " (money largest-loan) "."))
+      (not (<= 1 months 36)) (fail! 422 "A loan runs for 1 to 36 months.")
+      (not (<= 1 (count why) 200)) (fail! 422 "Say what it is for, in up to 200 characters."))
+    (db/transaction
+      (when (or (pos? (db/count :loans {:member_id me :status "waiting"})) (neg? (balance me "loan"))) (fail! 409 "One loan at a time."))
+      (db/insert! :loans {:member_id me :amount sum :months months :purpose why :day (today)}))
+    (channel/notify! "loans")
+    (my-book)))
+
+(defn ^:rpc ^{:permission "money.record"} record
+  "The treasurer writes down what was paid at the desk. Not in their own book: somebody else has to do that."
+  [^long member ^String kind ^String amount]
+  (let [sum (amount-of amount)
+        _ (when (= member (auth/id)) (fail! 403 "Nobody writes in their own book."))
+        {who :name} (or (db/find :users member) (fail! 422 "Choose a member."))]
+    (db/transaction
+      (case kind
+        "in" (write! member "savings" sum "Paid in")
+        "out" (let [has (balance member "savings")]
+                (when (< has sum) (fail! 409 (str who " has only " (money has) ".")))
+                (write! member "savings" (- sum) "Paid out"))
+        "back" (let [owes (- (balance member "loan"))]
+                 (when (< owes sum) (fail! 409 (str who " owes only " (money owes) ".")))
+                 (write! member "loan" sum "Loan paid back"))
+        (fail! 422 "Choose what it is.")))
+    (channel/notify! (str "book-" member))
+    (str (money sum) " is in the book of " who ".")))
+
+(defn ^:rpc ^{:permission "loans.decide"} waiting-loans [] (mapv loan (db/query (str loans-sql "l.status = 'waiting' ORDER BY l.id"))))
+
+(defn ^:rpc ^{:permission "loans.decide"} decide [^long id ^boolean approve]
+  (let [member (db/transaction
+                 (let [{:keys [member_id amount purpose]} (or (first (db/select :loans {:id id :status "waiting"})) (fail! 409 "This was decided already."))]
+                   (when (= member_id (auth/id)) (fail! 403 "Somebody else decides about your own loan."))
+                   (db/update! :loans {:id id} {:status (if approve "approved" "refused") :decided_by (auth/id)})
+                   (when approve (write! member_id "loan" (- amount) (str "Loan for " purpose)))
+                   member_id))]
+    (channel/notify! "loans")
+    (channel/notify! (str "book-" member))
+    (waiting-loans)))

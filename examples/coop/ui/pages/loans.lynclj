@@ -1,0 +1,24 @@
+(ns ui.pages.loans
+  (:require [ui.lib.money :refer [decide money monthly waiting-loans]]))
+
+(defcomponent ^{:page "/loans"} ^{:permission "loans.decide"} Loans []
+  (page/title! "Loans · Harbor Coop")
+  (let [loans (live "loans" (waiting-loans))
+        problem (state nil)
+        answer (fn [id approve]
+                 (try (set! loans (decide id approve))
+                      (set! problem nil)
+                      (catch Exception e (set! problem (ex-message e)))))]
+    <div>
+      <h1>Loans that wait</h1>
+      {(when (empty? loans) <p class="muted none">Nothing waits.</p>)}
+      {(when problem <p class="alert" role="alert">{problem}</p>)}
+      {(for [{:keys [id member amount purpose months mine]} loans]
+         <section key={id} class="loan">
+           <h2>{member}: {(money amount)}</h2>
+           <p>{purpose}. {months} times {(money (monthly amount months))}.</p>
+           {(if mine
+              <p class="muted">This one is yours: somebody else decides.</p>
+              <p><button type="button" class="button yes" on-click={(answer id true)}>Approve</button> <button type="button" class="small no" on-click={(answer id false)}>Refuse</button></p>)}
+         </section>)}
+    </div>))

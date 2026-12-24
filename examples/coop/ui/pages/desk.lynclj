@@ -1,0 +1,39 @@
+(ns ui.pages.desk
+  (:require [ui.lib.money :refer [cents money record]]))
+
+;; Where the treasurer writes down what is paid.
+(defcomponent ^{:page "/desk"} ^{:permission "money.record"} Desk []
+  (page/title! "Desk · Harbor Coop")
+  (let [members (db/query "SELECT id, name FROM users WHERE id <> ? ORDER BY name" (auth/id))
+        member (state nil)
+        kind (state "in")
+        amount (state "")
+        said (state nil)
+        problem (state nil)
+        sum (cents amount)
+        save (fn []
+               (try (set! said (record member kind amount))
+                    (set! problem nil) (set! amount "")
+                    (catch Exception e (set! said nil) (set! problem (ex-message e)))))]
+    <section>
+      <h1>Desk</h1>
+      <form on-submit={(save)}>
+        <div class="row">
+          <label>Member
+            <select name="member" value={(or member "")} on-change={(set! member (parse-long (:value event)))}>
+              <option value="">Choose one</option>
+              {(for [{:keys [id name]} members] <option value={id}>{name}</option>)}
+            </select>
+          </label>
+          <label>What
+            <select name="kind" value={kind} on-change={(set! kind (:value event))}>
+              <option value="in">Pays in</option><option value="out">Takes out</option><option value="back">Pays a loan back</option>
+            </select>
+          </label>
+          <label>Amount<input name="amount" inputmode="decimal" value={amount} on-input={(set! amount (:value event))} /></label>
+          <button class="button" disabled={(or (nil? member) (nil? sum))}>{(if sum (str "Write down " (money sum)) "Write it down")}</button>
+        </div>
+      </form>
+      {(when problem <p class="alert" role="alert">{problem}</p>)}
+      {(when said <p class="said" role="status">{said}</p>)}
+    </section>))

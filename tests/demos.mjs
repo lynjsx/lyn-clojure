@@ -1,5 +1,5 @@
 // The example apps: every page answers, and what people do in them works.
-import { example, sleep, serve, open, ask, rpc, check, same, done } from './lib.mjs';
+import { plain, example, sleep, serve, open, ask, rpc, check, same, done } from './lib.mjs';
 
 const only = process.argv.slice(2);
 const wanted = name => !only.length || only.includes(name);
@@ -412,7 +412,7 @@ if (wanted('coop')) {
   same(twice.map(x => x.status).sort(), [200, 409], 'coop: a loan is paid once');
   const out = await Promise.all([1, 2, 3].map(() => rpc(s, 'record', [4, 'out', '600'], { cookie: treasurer })));
   same(out.map(x => x.status).sort(), [200, 409, 409], 'coop: savings are paid out once');
-  same((({ savings, due }) => [savings, due])((await rpc(s, 'my-book', [], { cookie: omar })).json.result), [40000, 150000], 'coop: the book is right');
+  same((({ savings, due }) => [savings, due])(plain((await rpc(s, 'my-book', [], { cookie: omar })).json.result)), [40000, 150000], 'coop: the book is right');
   await s.stop();
 }
 

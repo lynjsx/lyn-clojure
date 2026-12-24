@@ -232,3 +232,13 @@ export function done(title) {
   console.log(`${title}: ${passed} passed, ${failures.length} failed`);
   process.exitCode = failures.length ? 1 : 0;
 }
+
+/** The answer of a call as plain data: a Clojure map becomes an object, a keyword its name. */
+export function plain(v) {
+  if (Array.isArray(v)) {
+    if (v[0] === '~#m') { const o = {}; for (let i = 1; i < v.length; i += 2) o[plain(v[i])] = plain(v[i + 1]); return o; }
+    return v.map(plain);
+  }
+  if (typeof v === 'string' && v[0] === '~') return v[1] === ':' ? v.slice(2) : v[1] === '~' ? v.slice(1) : v;
+  return v;
+}

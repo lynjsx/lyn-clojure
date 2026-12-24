@@ -1,0 +1,19 @@
+(ns ui.pages.layout
+  (:require [ui.lib.people :refer [me sign-out-user]]))
+
+(defcomponent Layout [children]
+  (page/title! "Harbor Coop")
+  (page/head! <><link rel="stylesheet" href="/style.css" /><meta name="viewport" content="width=device-width, initial-scale=1" /></>)
+  (let [user (me)]
+    <div class="shell">
+      <header class="top">
+        <a class="brand" href="/">Harbor Coop</a>
+        <nav>
+          <a href="/">My book</a>
+          <a href="/desk" permission="money.record">Desk</a>
+          <a href="/loans" permission="loans.decide">Loans</a>
+        </nav>
+        {(when user <span class="who">{(:name user)}, {(:role user)} <button type="button" class="small" on-click={(sign-out-user) (browser/navigate "/login")}>Sign out</button></span>)}
+      </header>
+      <main>{children}</main>
+    </div>))

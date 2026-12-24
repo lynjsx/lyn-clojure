@@ -1,0 +1,56 @@
+(ns ui.pages.index
+  (:require [ui.lib.money :refer [ask-for-loan cents money monthly my-book]]
+            [ui.lib.people :refer [me]]))
+
+;; What the member has and owes. (live ...): what the desk writes is here a moment later.
+(defcomponent ^{:page "/"} ^:auth MyBook []
+  (let [user (me)
+        book (live (str "book-" (:id user)) (my-book))
+        account (state nil)
+        amount (state "")
+        months (state 12)
+        purpose (state "")
+        problem (state nil)
+        sum (cents amount)
+        lines (filter #(or (nil? account) (= account (:account %))) (:lines book))
+        ask (fn []
+              (try (set! book (ask-for-loan amount months purpose))
+                   (set! amount "") (set! purpose "") (set! problem nil)
+                   (catch Exception e (set! problem (ex-message e)))))]
+    <div>
+      <h1>Hello, {(:name user)}</h1>
+      <div class="cards">
+        <div class="card savings">Savings<b>{(money (:savings book))}</b></div>
+        <div class="card due">To pay back<b>{(money (:due book))}</b></div>
+      </div>
+      <section>
+        <h2>What was paid</h2>
+        <div class="tabs">
+          {(for [[key name] [[nil "All"] ["savings" "Savings"] ["loan" "Loan"]]]
+             <button type="button" class="small" aria-pressed={(= account key)} on-click={(set! account key)}>{name}</button>)}
+        </div>
+        <div class="scroll"><table class="lines">
+          <thead><tr><th>Day</th><th>What</th><th class="sum">Amount</th></tr></thead>
+          <tbody>{(for [{:keys [id day note amount]} lines] <tr key={id}><td>{day}</td><td>{note}</td><td class="sum">{(money amount)}</td></tr>)}</tbody>
+        </table></div>
+        {(if (empty? lines) <p class="muted">Nothing yet.</p> <p class="muted total">Together {(money (reduce + (map :amount lines)))}</p>)}
+      </section>
+      {(when (seq (:loans book))
+         <section class="loans">
+           <h2>My loans</h2>
+           {(for [{:keys [id amount purpose status]} (:loans book)] <p key={id}>{(money amount)} for {purpose}: <span class="badge">{status}</span></p>)}
+         </section>)}
+      <section>
+        <h2>Ask for a loan</h2>
+        <form on-submit={(ask)}>
+          <div class="row">
+            <label>Amount<input name="amount" inputmode="decimal" value={amount} on-input={(set! amount (:value event))} /></label>
+            <label>Months<input name="months" type="number" min="1" max="36" value={months} on-input={(set! months (or (parse-long (:value event)) 0))} /></label>
+          </div>
+          <label>What is it for?<input name="purpose" maxlength="200" value={purpose} on-input={(set! purpose (:value event))} /></label>
+          {(when (and sum (<= 1 months 36)) <p class="rate">{months} times {(money (monthly sum months))}, without interest</p>)}
+          {(when problem <p class="alert" role="alert">{problem}</p>)}
+          <button class="button" disabled={(or (nil? sum) (str/blank? purpose))}>Ask</button>
+        </form>
+      </section>
+    </div>))

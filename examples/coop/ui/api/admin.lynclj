@@ -1,0 +1,7 @@
+(ns ui.api.admin
+  (:require [ui.lib.money :refer [money]]))
+
+(defn- sum-of [account] (db/value "SELECT COALESCE(SUM(amount), 0) FROM entries WHERE account = ?" account))
+
+(defn ^{:admin {:group "Coop" :type :stats :title "Money" :order 1}} ^{:permission "money.record"} money-in-numbers []
+  {"Savings" (money (sum-of "savings")) "Lent" (money (- (sum-of "loan"))) "Members" (db/count :users)})

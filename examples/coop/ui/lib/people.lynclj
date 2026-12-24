@@ -1,0 +1,20 @@
+(ns ui.lib.people
+  (:require [app.demo :as demo]))
+
+(defn me "Who is signed in, or nil." [] (when-let [user (auth/user)] (select-keys user [:id :name :role])))
+
+(defn demo-people
+  "The accounts that the sign-in page offers. In production nobody sees them, unless it is a public demo."
+  []
+  (if (demo/open?) (db/query "SELECT id, name, role FROM users ORDER BY id LIMIT 4") []))
+
+(defn ^:rpc ^:public ^{:rate-limit [10]} sign-in-user [^String email ^String password]
+  (auth/sign-in! (or (auth/attempt (str/lower-case (str/trim email)) password) (fail! 401 "Invalid email or password."))))
+
+(defn ^:rpc ^:public ^{:rate-limit [30]} switch-user
+  "Takes an account of the demo without a password."
+  [^long id]
+  (when-not (demo/open?) (fail! 403 "Sign in with your email and password."))
+  (auth/sign-in! (or (db/find :users id) (fail! 404 "There is no such account."))))
+
+(defn ^:rpc ^:public sign-out-user [] (auth/sign-out!))
