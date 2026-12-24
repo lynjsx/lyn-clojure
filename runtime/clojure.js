@@ -41,15 +41,16 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     *[Symbol.iterator]() { for (let i = this.off; this.src.has(i); i++) yield this.src.buf[i]; }
     toJSON() { return wire(this); }
   }
+  const SORTED = 'sorted';
   class PMap {
-    constructor(m, hashed) { this.m = m; this.hashed = hashed; this.o = null; } // m: id => [key, value]
-    entries() { return this.o || (this.o = this.hashed ? byHash([...this.m.values()]) : [...this.m.values()]); }
+    constructor(m, hashed) { this.m = m; this.hashed = hashed; this.o = null; } // m: id => [key, value]; hashed: false, true or SORTED
+    entries() { return this.o || (this.o = this.hashed === SORTED ? [...this.m.values()].sort((a, b) => compare(a[0], b[0])) : this.hashed ? byHash([...this.m.values()]) : [...this.m.values()]); }
     *[Symbol.iterator]() { for (const e of this.entries()) yield new Vec(e); }
     toJSON() { return wire(this); }
   }
   class PSet {
-    constructor(m) { this.m = m; this.o = null; }
-    items() { return this.o || (this.o = byHash([...this.m.values()].map((v) => [v])).map((e) => e[0])); }
+    constructor(m, how) { this.m = m; this.how = how; this.o = null; }
+    items() { return this.o || (this.o = this.how === SORTED ? [...this.m.values()].sort(compare) : byHash([...this.m.values()].map((v) => [v])).map((e) => e[0])); }
     [Symbol.iterator]() { return this.items()[Symbol.iterator](); }
     toJSON() { return wire(this); }
   }
@@ -262,15 +263,15 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
   function map(kvs, hashed) {
     const m = new Map();
     for (let i = 0; i < kvs.length; i += 2) { const key = id(kvs[i]); const old = m.get(key); m.set(key, [old ? old[0] : kvs[i], kvs[i + 1]]); }
-    return new PMap(m, Boolean(hashed));
+    return new PMap(m, hashed || false);
   }
   /** Pairs one after the other into a map that is still nobody's: like assoc!, and as quick. */
   function pour(from, pairs) {
     const m = new Map(from.m); let hashed = from.hashed;
-    for (const [k, v] of pairs) { const key = id(k); const old = m.get(key); if (!old && m.size >= 8) hashed = true; m.set(key, [old ? old[0] : k, v]); }
+    for (const [k, v] of pairs) { const key = id(k); const old = m.get(key); if (!old && m.size >= 8) hashed = hashed || true; m.set(key, [old ? old[0] : k, v]); }
     return new PMap(m, hashed);
   }
-  const set = (a) => { const m = new Map(); for (const x of a) { const k = id(x); if (!m.has(k)) m.set(k, x); } return new PSet(m); };
+  const set = (a, how) => { const m = new Map(); for (const x of a) { const k = id(x); if (!m.has(k)) m.set(k, x); } return new PSet(m, how); };
 
   function* chars(s) { for (let i = 0; i < s.length; i++) yield chr(s[i]); }
   /** Anything that seq takes, to go through. */
@@ -319,7 +320,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
       if (x instanceof Vec && x.a.length === 2) return put(c, x.a[0], x.a[1]);
       return fail('IllegalArgumentException', 'A map takes a pair [key value] or a map, and not ' + pr(x));
     }
-    if (c instanceof PSet) { if (c.m.has(id(x))) return c; const m = new Map(c.m); m.set(id(x), x); return new PSet(m); }
+    if (c instanceof PSet) { if (c.m.has(id(x))) return c; const m = new Map(c.m); m.set(id(x), x); return new PSet(m, c.how); }
     if (c instanceof Seq) { const s = c; return new Seq(new Src([x], s.src.it === null && s.off === 0 ? s.src.buf[Symbol.iterator]() : s[Symbol.iterator]()), 0, c.kind === 'list' ? 'list' : 'seq'); }
     return fail('ClassCastException', pr(c) + ' isn\'t a collection');
   }
@@ -327,7 +328,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     if (to === null || to === undefined) to = LIST0;
     if (to instanceof Vec) return new Vec(to.a.concat(all(from)));
     if (to instanceof PMap) return pour(to, (function* () { for (const x of each(from)) { if (x instanceof Vec && x.a.length === 2) yield x.a; else if (x instanceof PMap) yield* x.entries(); else if (x !== null) fail('IllegalArgumentException', 'A map takes pairs [key value], and not ' + pr(x)); } })());
-    if (to instanceof PSet) { const m = new Map(to.m); for (const x of each(from)) { const k = id(x); if (!m.has(k)) m.set(k, x); } return new PSet(m); }
+    if (to instanceof PSet) { const m = new Map(to.m); for (const x of each(from)) { const k = id(x); if (!m.has(k)) m.set(k, x); } return new PSet(m, to.how); }
     let out = to; for (const x of each(from)) out = conj1(out, x); return out;
   }
   function assoc(m, ...kvs) {
@@ -608,18 +609,18 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     nth, nthrest: (x, n) => { let s = x; for (let i = Number(n); i > 0; i--) { if (seq(s) === null) break; s = rest(s); } return s; }, nthnext: (x, n) => { let s = seq(x); for (let i = Number(n); i > 0 && s !== null; i--) s = next(s); return s; },
     cons: (x, s) => new Seq(new Src([x], each(s)[Symbol.iterator]()), 0, 'seq'),
     conj: (...a) => { if (!a.length) return vec([]); let r = a[0]; for (let i = 1; i < a.length; i++) r = conj1(r, a[i]); return r; },
-    seq, empty: (x) => (x instanceof Vec ? vec([]) : x instanceof PMap ? new PMap(new Map(), x.hashed) : x instanceof PSet ? set([]) : x instanceof Seq ? LIST0 : null),
+    seq, empty: (x) => (x instanceof Vec ? vec([]) : x instanceof PMap ? new PMap(new Map(), x.hashed) : x instanceof PSet ? set([], x.how) : x instanceof Seq ? LIST0 : null),
     into: (...a) => (a.length === 0 ? vec([]) : a.length === 1 ? a[0] : a.length === 2 ? into(a[0], a[1]) : notThere('into with a transducer')),
     count, get, 'get-in': (m, ks, d) => { let x = m; for (const k of each(ks)) { x = get(x, k, NONE); if (x === NONE) return d === undefined ? null : d; } return x; },
     assoc, 'assoc-in': (m, ks, v) => updateIn(m, all(ks), () => v), update: (m, k, f, ...a) => assoc(m, k, callable(f)(get(m, k), ...a)), 'update-in': (m, ks, f, ...a) => updateIn(m, all(ks), (x) => callable(f)(x, ...a)),
-    dissoc, disj: (s, ...xs) => { if (s === null) return null; const m = new Map(s.m); for (const x of xs) m.delete(id(x)); return new PSet(m); },
+    dissoc, disj: (s, ...xs) => { if (s === null) return null; const m = new Map(s.m); for (const x of xs) m.delete(id(x)); return new PSet(m, s.how); },
     'contains?': contains, find: (m, k) => { if (m instanceof Vec) return contains(m, k) ? vec([k, get(m, k)]) : null; const e = m === null ? null : entry(m, k); return e ? new Vec(e) : null; },
     'select-keys': (m, ks) => { let out = EMPTY; for (const k of each(ks)) { if (m === null) break; if (m instanceof PMap) { const e = entry(m, k); if (e) out = put(out, e[0], e[1]); } else if (contains(m, k)) out = put(out, k, get(m, k)); } return out; },
     keys: (m) => seqOf([...each(m)].map((e) => keyval(e)[0])), vals: (m) => seqOf([...each(m)].map((e) => keyval(e)[1])), key: (e) => keyval(e)[0], val: (e) => keyval(e)[1],
     merge: (...ms) => { if (!ms.some(t)) return null; let r = ms[0] === null || ms[0] === false ? EMPTY : ms[0]; for (const m of ms.slice(1)) r = conj1(r, m); return r; },
     'merge-with': (f, ...ms) => { if (!ms.some(t)) return null; f = callable(f); let r = ms[0] || EMPTY; for (const m of ms.slice(1)) for (const e of each(m)) { const [k, v] = keyval(e); const o = entry(r, k); r = put(r, k, o ? f(o[1], v) : v); } return r; },
     zipmap: (ks, vs) => { const b = each(vs)[Symbol.iterator](); const out = []; for (const k of each(ks)) { const n = b.next(); if (n.done) break; out.push([k, n.value]); } return pour(EMPTY, out); },
-    'hash-map': (...a) => (a.length ? map(a, true) : EMPTY), 'array-map': (...a) => map(a), 'hash-set': (...a) => set(a), set: (x) => set(each(x)), vec: (x) => new Vec([...each(x)]), vector: (...a) => new Vec(a), list: (...a) => list(a),
+    'hash-map': (...a) => (a.length ? map(a, true) : EMPTY), 'array-map': (...a) => map(a), 'hash-set': (...a) => set(a), 'sorted-map': (...a) => map(a, SORTED), 'sorted-set': (...a) => set(a, SORTED), 'sorted?': (x) => (x instanceof PMap && x.hashed === SORTED) || (x instanceof PSet && x.how === SORTED), set: (x) => set(each(x)), vec: (x) => new Vec([...each(x)]), vector: (...a) => new Vec(a), list: (...a) => list(a),
     'list*': (...a) => seqOf([...a.slice(0, -1), ...each(a[a.length - 1])]),
     peek: (x) => (x === null ? null : x instanceof Vec ? (x.a.length ? x.a[x.a.length - 1] : null) : first(x)), pop: (x) => (x === null ? null : isEmpty(x) ? fail('IllegalStateException', 'Can\'t pop empty ' + (x instanceof Vec ? 'vector' : 'list')) : x instanceof Vec ? new Vec(x.a.slice(0, -1)) : rest(x)),
     subvec: (v, a, b) => { a = Number(a); b = b === undefined ? v.a.length : Number(b); return a < 0 || b > v.a.length || a > b ? fail('IndexOutOfBoundsException', null) : new Vec(v.a.slice(a, b)); },
@@ -668,7 +669,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     'run!': (f, x) => { f = callable(f); for (const y of each(x)) f(y); return null; }, doall: (x) => { count(x); return x; }, dorun: (x) => { count(x); return null; },
     'tree-seq': (b, k, x) => { b = callable(b); k = callable(k); return lazy(function* walk(y = x) { yield y; if (t(b(y))) for (const z of each(k(y))) yield* walk(z); }); },
     'distinct?': (...a) => new Set(a.map(id)).size === a.length, replace: (m, x) => { const f = (y) => { if (m instanceof PMap) { const e = entry(m, y); return e ? e[1] : y; } return contains(m, y) ? get(m, y) : y; }; return x instanceof Vec ? mapv(f, x) : c.map(f, x); },
-    'update-vals': (m, f) => { f = callable(f); const n = new Map(); for (const [i, [k, v]] of m.m) n.set(i, [k, f(v)]); return new PMap(n, m.hashed); }, 'update-keys': (m, f) => { f = callable(f); return pour(EMPTY, m.entries().map(([k, v]) => [f(k), v])); },
+    'update-vals': (m, f) => { f = callable(f); if (m.hashed === SORTED) return pour(EMPTY, m.entries().map(([k, v]) => [k, f(v)])); const n = new Map(); for (const [i, [k, v]] of m.m) n.set(i, [k, f(v)]); return new PMap(n, m.hashed); }, 'update-keys': (m, f) => { f = callable(f); return pour(EMPTY, m.entries().map(([k, v]) => [f(k), v])); },
     'ex-info': (m, d, cause) => new CljError('ExceptionInfo', m, d, cause), 'ex-message': (e) => (e instanceof Error ? e.message : null), 'ex-data': (e) => (e instanceof CljError && e.data !== undefined ? e.data : null), 'ex-cause': (e) => (e instanceof CljError ? e.cause2 : null),
     atom: (v) => new Atom(v), deref: (a) => (a instanceof Atom || a instanceof Reduced ? a.v : fail('ClassCastException', pr(a) + ' isn\'t an atom')), 'swap!': (a, f, ...b) => { a.v = callable(f)(a.v, ...b); return a.v; }, 'reset!': (a, v) => { a.v = v; return v; },
     memoize: (f) => { const m = new Map(); return (...a) => { const k = id(vec(a)); if (!m.has(k)) m.set(k, callable(f)(...a)); return m.get(k); }; },
@@ -740,7 +741,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
 
   // --- clojure.set
   const sets = {
-    union: (...a) => { let r = null; for (const x of a) r = r === null ? x : into(r, x); return r === null ? set([]) : r; },
+    union: (...a) => { let r = null; for (const x of a) r = r === null ? x : x !== null && r.m.size < x.m.size ? into(x, r) : into(r, x); return r === null ? set([]) : r; },
     intersection: (a, ...more) => { let r = a; for (const b of more) r = set([...each(r)].filter((x) => contains(b, x))); return r; },
     difference: (a, ...more) => { let r = a; for (const b of more) r = set([...each(r)].filter((x) => !contains(b, x))); return r; },
     'subset?': (a, b) => count(a) <= count(b) && [...each(a)].every((x) => contains(b, x)), 'superset?': (a, b) => sets['subset?'](b, a), select: (f, s) => set([...each(s)].filter((x) => t(callable(f)(x)))),
@@ -762,8 +763,8 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     if (x instanceof Uuid) return '~u' + x.s;
     if (x instanceof Vec) return x.a.map(wire);
     if (x instanceof Seq) return ['~#l', ...[...x].map(wire)];
-    if (x instanceof PSet) return ['~#s', ...x.items().map(wire)];
-    if (x instanceof PMap) return [x.hashed ? '~#h' : '~#m', ...x.entries().flatMap(([k, v]) => [wire(k), wire(v)])];
+    if (x instanceof PSet) return [x.how === SORTED ? '~#S' : '~#s', ...x.items().map(wire)];
+    if (x instanceof PMap) return [x.hashed === SORTED ? '~#M' : x.hashed ? '~#h' : '~#m', ...x.entries().flatMap(([k, v]) => [wire(k), wire(v)])];
     if (x instanceof Html) return { $h: x.$h };
     if (typeof File !== 'undefined' && x instanceof File) return fail('IllegalArgumentException', 'A file isn\'t sent as a value: post the form to an endpoint');
     return fail('IllegalArgumentException', 'A ' + (typeof x === 'function' ? 'function' : typeof x) + ' can\'t be sent to the server');
@@ -789,7 +790,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
     if (Array.isArray(j)) {
       const tag = typeof j[0] === 'string' && j[0].startsWith('~#') ? j[0] : '';
       const items = (tag ? j.slice(1) : j).map(read);
-      return tag === '' ? vec(items) : tag === '~#l' ? list(items) : tag === '~#s' ? set(items) : map(items, tag === '~#h');
+      return tag === '' ? vec(items) : tag === '~#l' ? list(items) : tag === '~#s' ? set(items) : tag === '~#S' ? set(items, SORTED) : map(items, tag === '~#M' ? SORTED : tag === '~#h');
     }
     if (Object.prototype.hasOwnProperty.call(j, '$h') && !(j instanceof Html)) return new Html(j.$h);
     return j;
@@ -929,18 +930,19 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
   const KINDS = { Exception: () => true, Throwable: () => true, RuntimeException: (e) => !(e instanceof CljError) || !/^(StackOverflowError)$/.test(e.name), ExceptionInfo: (e) => (e instanceof CljError && e.name === 'ExceptionInfo') || typeof e.status === 'number', HttpError: (e) => typeof e.status === 'number', ValidationError: (e) => typeof e.status === 'number' && e.status === 422 };
   const PARENTS = { IllegalArgumentException: ['NumberFormatException', 'ArityException', 'MissingFormatArgumentException', 'IllegalFormatConversionException'], IndexOutOfBoundsException: ['StringIndexOutOfBoundsException'] };
   const catches = (e, name) => (KINDS[name] ? KINDS[name](e) : e.name === name || (PARENTS[name] || []).includes(e.name));
+  /** What validate said: the first problem of each field. */
+  const problems = (said) => pour(EMPTY, Object.keys(said).map((k) => [kw(k), String(Array.isArray(said[k]) ? said[k][0] : said[k])]));
   /** What catch binds: a server's error has its status and what it said as data, (:status (ex-data e)). */
   const caught = (e) => {
     if (e instanceof CljError || typeof e.status !== 'number') return e;
     const said = e.data && (e.data.errors || (e.data.data && e.data.data.errors));
-    const errs = said ? pour(EMPTY, Object.keys(said).map((k) => [kw(k), String(Array.isArray(said[k]) ? said[k][0] : said[k])])) : null;
+    const errs = said ? problems(said) : null;
     const x = new CljError('ExceptionInfo', e.message, errs ? map([kw('status'), e.status, kw('errors'), errs]) : map([kw('status'), e.status]), null);
     x.status = e.status;
     return x;
   };
   const failure = (kind, message) => new CljError(kind, message === undefined ? null : message);
   // --- (call "/address"): what an address answers, as a map that the page follows
-  const HASN = Object.prototype.hasOwnProperty;
   /** JSON as Clojure's data, with keywords for names. */
   function json(j) {
     if (j === null || j === undefined) return null;
@@ -969,7 +971,7 @@ __lyn.extend('clojure', ({ global, lyn, modules, raw }) => {
   const SLOTS = ['loading', 'status', 'data', 'error', 'errorData', 'code', 'progress'];
   function asked(s, n) {
     const [loading, status, data, error, more, code, progress] = SLOTS.map((k) => s[n + '$' + k]);
-    const errors = more && typeof more === 'object' && HASN.call(raw(more), 'errors') ? json(raw(more).errors) : null;
+    const errors = more && typeof more === 'object' && raw(more).errors && typeof raw(more).errors === 'object' ? problems(raw(raw(more).errors)) : null;
     return map([kw('loading'), loading === true, kw('status'), kw(status || 'idle'), kw('data'), json(data), kw('error'), error === undefined ? null : error, kw('errors'), errors, kw('code'), code || 0, kw('progress'), progress || 0]);
   }
   /** (call! ...): asks again, with this body if there is one. */

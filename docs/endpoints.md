@@ -46,4 +46,4 @@ you develop on your own computer. A request that takes longer than 60 seconds is
 `required`, `nullable`, `string`, `int`, `integer`, `numeric`, `email`, `url`, `min:N`, `max:N`, `in:a,b,c`. `min` and
 `max` are lengths for texts and values for numbers.
 
-Its refusal is a 422 with the problems by field: `{"errors": {"name": ["..."]}}`. In a handler `(:errors (ex-data e))` has them.
+Its refusal is a 422 with the problems by field: `{"errors": {"name": ["..."]}}`. In a handler `(:errors (ex-data e))` has the first of each field as text: `{:name "..."}`.

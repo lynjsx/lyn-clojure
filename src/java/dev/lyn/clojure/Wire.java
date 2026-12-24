@@ -35,6 +35,12 @@ public final class Wire {
     static final int MOST = 1_000_000;
     static void full(int n) { if (n >= MOST) throw new Refused("A list has more than a million values: it is too long to be sent. Does it have an end? (take 100 ...) is its beginning"); }
 
+    private static boolean sorted(Object v) {
+        if (!(v instanceof Sorted)) return false;
+        if (((Sorted) v).comparator() != clojure.lang.RT.DEFAULT_COMPARATOR) throw new Refused("a sorted map or set with a comparator of its own can't keep its order there: hand on a vector, as in (vec x)");
+        return true;
+    }
+
     public static Object encode(Object v) {
         if (v == null || v instanceof Boolean) return v;
         if (v instanceof String) return ((String) v).startsWith("~") ? "~" + v : v;
@@ -57,7 +63,7 @@ public final class Wire {
             IPersistentMap m = (IPersistentMap) v;
             List<Object> out = new ArrayList<>();
             if (v instanceof IRecord) throw new Refused("a record (" + v.getClass().getSimpleName() + ") loses its type there: hand on a map, as in (into {} x)");
-            out.add(v instanceof PersistentHashMap ? "~#h" : "~#m");
+            out.add(sorted(v) ? "~#M" : v instanceof PersistentHashMap ? "~#h" : "~#m");
             for (Object o : m) {
                 IMapEntry e = (IMapEntry) o;
                 String k = e.key() instanceof Keyword ? ((Keyword) e.key()).getName() : e.key() instanceof String ? (String) e.key() : null;
@@ -76,7 +82,7 @@ public final class Wire {
         }
         if (v instanceof IPersistentSet) {
             List<Object> out = new ArrayList<>();
-            out.add("~#s");
+            out.add(sorted(v) ? "~#S" : "~#s");
             for (Object x : (Iterable<?>) v) { full(out.size()); out.add(encode(x)); }
             return out;
         }
@@ -129,6 +135,12 @@ public final class Wire {
                 case "": return LazilyPersistentVector.createOwning(items);
                 case "~#l": return items.length == 0 ? PersistentList.EMPTY : PersistentList.create(Arrays.asList(items));
                 case "~#s": return PersistentHashSet.create(items);
+                case "~#S": case "~#M":
+                    try {
+                        if (tag.equals("~#S")) return PersistentTreeSet.create(clojure.lang.RT.seq(items));
+                        if (items.length % 2 == 0) return PersistentTreeMap.create(clojure.lang.RT.seq(items));
+                    } catch (ClassCastException e) { break; } // values that have no order among them
+                    break;
                 case "~#m": case "~#h":
                     if (items.length % 2 == 1) break;
                     return map(items, tag.equals("~#h"));

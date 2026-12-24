@@ -270,6 +270,11 @@
   [cx env m hooks]
   (let [{:keys [tag attrs kids]} m
         lower (str/lower-case tag)
+        ;; between the tags of a textarea is text and nothing else: what follows state there is its value
+        text? (and (= "textarea" lower) (some r/exprs? kids) (not-any? #(#{"value" "html"} (:name %)) attrs))
+        _ (when-let [k (and text? (first (remove #(or (string? %) (r/exprs? %)) kids)))] (fail "A textarea holds text only" (or (r/place k) m)))
+        attrs (if text? (conj (vec attrs) {:name "value" :value (with-meta (r/->Exprs [(with-meta (cons 'clojure.core/str (mapcat #(if (string? %) [%] (:forms %)) kids)) (meta m))]) (meta m))}) attrs)
+        kids (if text? [] kids)
         attr (fn [n] (first (filter #(= n (:name %)) attrs)))
         value (when (#{"textarea" "select"} lower) (attr "value"))
         html (attr "html")
@@ -303,7 +308,7 @@
                :select (concat [(fn [] (list '.select 'h__ (x)))] (inner) [(fn [] '(.selected h__))])
                (inner))
         ops (concat [(str "<" tag)] parts [(fn [] (if @el (list '.mark 'h__ @el) nil)) ">"] body (when-not (r/void-tags lower) [(str "</" tag ">")]))]
-    (when (#{"script" "base"} lower) (when (js/moves? env m) (fail (str "<" tag "> can't follow state") m)))
+    (when (#{"script" "base" "style"} lower) (when (js/moves? env m) (fail (str "<" tag "> can't follow state") m)))
     (if permission
       (let [f (form-of (:value permission))] [(fn [] (list 'if (list 'dev.lyn.clojure.Scope/allowed (plain cx env f)) (cons 'do (joined ops)) nil))])
       ops)))

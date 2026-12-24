@@ -112,6 +112,20 @@ const files = {
       <button id="set" on-click={(when admin (set! open (boolean (:phone user))))} >set</button>
     </main>))
 `,
+  'ui/pages/sorted.lynclj': `(ns ui.pages.sorted)
+(defn ^:rpc ^:public kind [x] (str (sorted? x) (vec x)))
+(defcomponent ^{:page "/sorted"} Sorted []
+  (let [s (state (sorted-set "tea" "cup" "pot"))
+        m (state (into (sorted-map) (zipmap (range 20 0 -2) (range))))
+        said (state "")
+        nothing (call "/api/check" {:method :post :lazy true})]
+    <main>
+      <textarea id="area" on-input={(set! s (conj s (:value event)))}>{(count s)} words: {(first s)}</textarea>
+      <p id="s">{(str/join " " s)}</p><p id="m">{(str/join " " (keys m))}</p>
+      <button id="go" on-click={(set! m (assoc m 5 0)) (set! s (disj (conj s "box") "tea")) (set! said (kind s)) (call! nothing {:n 0})}>go</button>
+      <p id="said">{said}</p><p id="problems">{(:n (:errors nothing))}</p>
+    </main>))
+`,
   'ui/pages/address.lynclj': `(ns ui.pages.address)
 (defcomponent ^{:page "/address"} Address []
   (let [id (state 7)
@@ -138,6 +152,7 @@ const files = {
 (defn ^{:get "/api/orders/{id}"} ^:public show-order [^long id request] {:id id :tab (http/query request :tab) :kind :order})
 (defn ^{:post "/api/orders"} ^:public create-order [request] (http/json {:got (http/body request)} 201))
 (defn ^{:post "/api/file"} ^:public take-file [^String text ^UploadedFile paper] {:text text :size (alength (.bytes paper)) :first (first (.bytes paper))})
+(defn ^{:post "/api/check"} ^:public checked [^long n] (validate {:n n} {:n "min:1"}) n)
 (defn ^{:get "/api/boss"} ^{:permission "boss"} boss-only [] {:ok true})
 `,
 };
@@ -228,6 +243,14 @@ for (const [admin, there] of [['0', false], ['1', true]]) {
   input.dispatchEvent(new p.window.Event('change', { bubbles: true })); await sleep(300);
   same(p.text('#got'), '{:text "a note", :size 5, :first 104} 100', 'a file that somebody chose is sent as a file');
   same(p.errors.filter(e => !/expected a valid long/.test(e)), [], 'without an error on the way');
+}
+{
+  const p = await open(s, '/sorted');
+  same([p.text('#s'), p.text('#m'), p.find('#area').value], ['cup pot tea', '2 4 6 8 10 12 14 16 18 20', '3 words: cup'], 'sorted collections, and text with state in a textarea');
+  await p.click('#go'); await sleep(200);
+  same([p.text('#s'), p.text('#m'), p.find('#area').value], ['box cup pot', '2 4 5 6 8 10 12 14 16 18 20', '3 words: box'], 'they stay sorted when the page changes them');
+  same(p.text('#said'), 'true["box" "cup" "pot"]', 'and when they go to the server');
+  check(/1/.test(p.text('#problems')) && !p.text('#problems').startsWith('['), 'the problems of a field are one text', p.text('#problems'));
 }
 await s.stop();
 done('pages');

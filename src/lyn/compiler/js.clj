@@ -17,7 +17,7 @@
     str pr-str print-str name namespace keyword symbol subs format char int long double rand rand-int rand-nth random-uuid parse-long parse-double parse-boolean parse-uuid
     bit-and bit-or bit-xor bit-not bit-shift-left bit-shift-right bit-test
     first second last rest next ffirst fnext nfirst nnext nth nthrest nthnext cons conj seq empty into count get get-in assoc assoc-in update update-in dissoc disj contains? find
-    select-keys keys vals key val merge merge-with zipmap hash-map array-map hash-set set vec vector list list* peek pop subvec reverse rseq
+    select-keys keys vals key val merge merge-with zipmap hash-map array-map sorted-map sorted-set sorted? hash-set set vec vector list list* peek pop subvec reverse rseq
     map mapv map-indexed mapcat filter filterv remove keep keep-indexed reduce reduce-kv reductions take take-while take-last take-nth drop drop-while drop-last butlast split-at split-with
     partition partition-all partition-by group-by frequencies distinct dedupe interleave interpose concat flatten sort sort-by range repeat repeatedly iterate cycle
     some every? not-every? not-any? apply partial comp complement constantly identity juxt fnil every-pred some-fn max-key min-key run! doall dorun tree-seq distinct? replace update-keys update-vals
@@ -30,7 +30,7 @@
     with-meta "values have no metadata there", vary-meta "values have no metadata there", meta "values have no metadata there", bigint "whole numbers have 64 bits there", bigdec "decimal numbers are the server's", numerator "work with ratios on the server", denominator "work with ratios on the server",
     +' "whole numbers have 64 bits there: use +", -' "whole numbers have 64 bits there: use -", *' "whole numbers have 64 bits there: use *"
     future "work in the background is the server's", slurp "files are the server's", spit "files are the server's", eval "code isn't made in the browser", read-string "forms aren't read in the browser"
-    hash "a hash isn't promised to stay the same", sorted-map "sort the entries where they are shown: (sort-by key m)", sorted-set "sort where it is shown: (sort s)", agent "the browser has one thread", ref "the browser has one thread"})
+    hash "a hash isn't promised to stay the same", sorted-map-by "a comparator of its own is the server's: sort the entries where they are shown", sorted-set-by "a comparator of its own is the server's: sort where it is shown", agent "the browser has one thread", ref "the browser has one thread"})
 
 (def string-fns '#{blank? capitalize ends-with? escape includes? index-of join last-index-of lower-case replace replace-first reverse split split-lines starts-with? trim trim-newline triml trimr upper-case})
 (def set-fns '#{union intersection difference subset? superset? select index rename-keys map-invert})

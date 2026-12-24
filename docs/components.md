@@ -90,7 +90,7 @@ Components are known by their name in the whole app: they need no `:require`, an
 - A form is not sent by the browser when it has an `on-submit`.
 
 A handler can call a function with `^:rpc` as if it were local. What the function refuses arrives as an exception:
-`(ex-message e)` is what `fail!` said, and `(:errors (ex-data e))` has the problems of `validate` by field.
+`(ex-message e)` is what `fail!` said, and `(:errors (ex-data e))` has what `validate` said, one text for each field: `{:email "..."}`.
 
 The answer comes later, so a server function can't be called inside a function that is handed on, as in
 `(map #(ask %) xs)`. Use `doseq`, `loop` or `let`.

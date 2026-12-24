@@ -63,6 +63,7 @@ const CASES = [
   ['call! with something else', comp('(let [t (state 1)] <p on-click={(call! t)}>{t}</p>)'), 3, 'name of a (call'],
   ['call with an option that isn\'t one', comp('(let [t (call "/x" {:verb :post})] <p>{(:data t)}</p>)'), 3, ':verb'],
   ['a change of what an address answers', comp('(let [t (call "/x")] <p on-click={(set! t 1)}>{(:data t)}</p>)'), 3, 'isn\'t state'],
+  ['an element in a textarea', comp('(let [n (state 1)] <textarea on-input={(set! n 2)}><b>x</b>{n}</textarea>)'), 3, 'text only'],
 ];
 const only = process.argv[2];
 let i = 0;
