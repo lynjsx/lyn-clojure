@@ -54,7 +54,7 @@ public final class Html {
         if (v == null || v instanceof Boolean) return;
         if (v instanceof LynNode) sb.append(((LynNode) v).html());
         else if (v instanceof String) sb.append(Base.esc(v));
-        else if (v instanceof Iterable && !(v instanceof Map)) { for (Object x : (Iterable<?>) v) show(sb, x); }
+        else if (v instanceof Iterable && !(v instanceof Map)) { int n = 0; for (Object x : (Iterable<?>) v) { Wire.full(n++); show(sb, x); } }
         else if (v instanceof Object[]) { for (Object x : (Object[]) v) show(sb, x); }
         else { String s = text(v); if (s != null) sb.append(Base.esc(s)); }
     }

@@ -31,6 +31,10 @@ public final class Wire {
     /** Names that a page never needs and must never hold. */
     private static final Set<String> SECRET = new TreeSet<>(Arrays.asList("password", "password_hash", "password-hash", "remember_token", "remember-token"));
 
+    /** A list that has no end, as (range), would fill the memory of the server: this ends the request that asked for it. */
+    static final int MOST = 1_000_000;
+    static void full(int n) { if (n >= MOST) throw new Refused("A list has more than a million values: it is too long to be sent. Does it have an end? (take 100 ...) is its beginning"); }
+
     public static Object encode(Object v) {
         if (v == null || v instanceof Boolean) return v;
         if (v instanceof String) return ((String) v).startsWith("~") ? "~" + v : v;
@@ -66,14 +70,14 @@ public final class Wire {
         if (v instanceof IPersistentVector || v instanceof ISeq || v instanceof Sequential) {
             List<Object> out = new ArrayList<>();
             if (!(v instanceof IPersistentVector)) out.add("~#l");
-            for (Object x : (Iterable<?>) v) out.add(encode(x));
+            for (Object x : (Iterable<?>) v) { full(out.size()); out.add(encode(x)); }
             // A vector that begins with such a text would read as something else
             return out;
         }
         if (v instanceof IPersistentSet) {
             List<Object> out = new ArrayList<>();
             out.add("~#s");
-            for (Object x : (Iterable<?>) v) out.add(encode(x));
+            for (Object x : (Iterable<?>) v) { full(out.size()); out.add(encode(x)); }
             return out;
         }
         if (v instanceof Map) return encode(own(v));
@@ -185,7 +189,7 @@ public final class Wire {
         }
         if (v instanceof Iterable) {
             List<Object> out = new ArrayList<>();
-            for (Object x : (Iterable<?>) v) out.add(plain(x));
+            for (Object x : (Iterable<?>) v) { full(out.size()); out.add(plain(x)); }
             return out;
         }
         if (v instanceof BigInt) return ((BigInt) v).toBigInteger();

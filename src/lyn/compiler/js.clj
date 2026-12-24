@@ -60,8 +60,7 @@
     (str (.append b "\""))))
 
 (defn js-ident [s]
-  (let [t (str/replace (str s) #"[^A-Za-z0-9_$]" {"-" "_" "?" "$p" "!" "$x" "*" "$s" "+" "$a" "=" "$e" "<" "$l" ">" "$g" "/" "$d" "'" "$q" "." "$o" "&" "$n" "%" "$c"})
-        t (str/replace t #"[^A-Za-z0-9_$]" "\\$")]
+  (let [t (str/replace (str s) #"[^A-Za-z0-9_$]" (fn [m] (or ({"-" "_" "?" "$p" "!" "$x" "*" "$s" "+" "$a" "=" "$e" "<" "$l" ">" "$g" "/" "$d" "'" "$q" "." "$o" "&" "$n" "%" "$c"} m) (format "$u%x" (int (first m))))))]
     (if (re-find #"^[0-9]" t) (str "_" t) t)))
 
 ;; ------------------------------------------------------------------------------------------------
@@ -568,10 +567,11 @@
         pairs (partition 2 clauses)
         v (fresh (:sc env) "v")
         tests (fn [t] (str/join " || " (map #(str "$.eq(" v ", " (data-js (:sc env) % form) ")") (if (seq? t) t [t]))))
-        x-static? (and (:region env) (not (:handler? env)) (not (moves? env x)))
+        x-static? (and (:region env) (not (moves? env x)))
         consts (mapcat (fn [[t]] (if (seq? t) t [t])) pairs)
         inner (fn [g] (if (and x-static? g) (update env :guards conj g) env))
-        x* (when x-static? ((:known (:hooks env)) env x))]
+        x* (when x-static? ((:known (:hooks env)) env x))
+        inner (if x* inner (constantly env))]
     (str "const " v " = " (emit env x) "; "
          (apply str (map (fn [[t e]] (str "if (" (tests t) ") {" (stmts (inner (when x* (list 'clojure.core/some (set [x*]) (list 'quote (if (seq? t) t (list t)))))) e ret) (if ret "" "") "} else ")) pairs))
          "{" (if default? (stmts (inner (when x* (list 'clojure.core/not-any? (set [x*]) (list 'quote (apply list consts))))) (last clauses) ret) (str "$.noCase(" v ");")) "}")))
@@ -705,7 +705,7 @@
   [env event x]
   (let [forms (:forms x)
         form (first forms)
-        env (assoc env :handler? true :guards [])
+        env (assoc env :handler? true)  ; what guards the markup guards its handlers
         one? (= 1 (count forms))
         event? (or (r/some-form #(= 'event %) forms) false)
         pre (case event "submit" "e.preventDefault(); " "drop" "e.preventDefault(); " "dragover" "e.preventDefault(); " "")

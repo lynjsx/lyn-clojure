@@ -37,6 +37,8 @@ const CASES = [
   ['let with an odd number', comp('(let [a] <p>{a}</p>)'), 3, 'two by two'],
   ['too few arguments for if', comp('(let [n (state 1)] <p>{(if n)}</p>)'), 3, 'if'],
   ['recur in the middle', comp('(let [n (state 1)] <p on-click={(do (recur) 1)}>{n}</p>)'), 3, 'recur'],
+  ['a spread that follows state', comp('(let [n (state 1)] <p on-click={(set! n 2)}><b {& {:title n}}>x</b></p>)'), 3, 'name the attributes'],
+  ['a permission where the markup follows state', '(ns ui.pages.index)\n(defcomponent Badge [text] <b>{text}</b>)\n(defcomponent ^{:page "/"} Home []\n  (let [n (state 1)] <p on-click={(set! n 2)}>{(when (> n 1) <Badge permission="see" text={n} />)}</p>))\n', 4, 'permitted?'],
   ['two files with one namespace', '(ns ui.other)\n', 1, 'one file'],
   ['a regex that isn\'t one', '(ns ui.pages.index)\n(def x #"(")\n', 2, ''],
   ['a map with one key twice', '(ns ui.pages.index)\n(def x\n  {:a 1 :a 2})\n', 3, ':a'],

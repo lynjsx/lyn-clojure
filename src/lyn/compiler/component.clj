@@ -131,11 +131,14 @@
           f (when (seq? form) (first form))
           f (when (and (symbol? f) (nil? (js/local env f))) (symbol (name f)))]
       (cond
-        (and (= :derived (:k l)) (:init l)) (may (assoc (:env l) :region (:region env) :guards []) (:init l) yes)
+        (:init l) (may (assoc (:env l) :region (:region env) :guards []) (:init l) yes)
         (= 'and f) (if yes (reduce both nil (map #(may env % true) (rest form))) (reduce (fn [a b] (if a (either a b) nil)) (or (may env (second form) false) nil) (map #(may env % false) (nnext form))))
         (= 'or f) (if yes (reduce (fn [a b] (if a (either a b) nil)) (may env (second form) true) (map #(may env % true) (nnext form))) (reduce both nil (map #(may env % false) (rest form))))
         (= 'not f) (may env (second form) (not yes))
         (= 'boolean f) (may env (second form) yes)
+        ;; (= true x) is true only where x is
+        (= 'true? f) (when yes (may env (second form) true))
+        (and (#{'= '==} f) (= 3 (count form)) (some true? (rest form))) (when yes (may env (first (remove true? (rest form))) true))
         (= 'if f) (let [[_ c a b] form] (either (both (may env c true) (may env a yes)) (both (may env c false) (may env b yes))))
         (nil? f) nil
         :else (let [x (js/expand env form)] (when-not (identical? x form) (when ('#{if and or} (first x)) (may env x yes))))))))
@@ -280,7 +283,7 @@
         special (volatile! nil)
         parts (vec (for [{n :name v :value :as a} attrs :when (not (#{"key" "permission"} n))]
                      (cond
-                       (= :spread n) (let [f (form-of v)] (fn [] (list '.attrs 'h__ (plain cx env f))))
+                       (= :spread n) (let [f (form-of v)] (when (moving v) (fail "{& ...} is for the server: name the attributes that follow state" (or (r/place v) m))) (fn [] (list '.attrs 'h__ (plain cx env f))))
                        (js/handler-name? n) (do (when-not (r/exprs? v) (fail (str n " needs code in { }") a)) (when (empty? (:forms v)) (fail (str n " has no code") a))
                                                 (if hooks (let [x ((:event hooks) env (mark!) (js/event-name n) v)] (fn [] (x))) ""))
                        (re-find #"(?i)^(on|srcdoc$)" n) (fail (str n " can't be set: a handler is on-click={...}") a)
@@ -543,6 +546,7 @@
           (not (js/moves? env form)) (fn [] (plain cx env form))
           (r/markup? form) (if (component-tag? form) nil (placed env form))
           (not (seq? form)) nil
+          (and (= 'do (first form)) (= 2 (count form))) (place env (second form))
           (and (= 'let (first form)) (nil? (js/local env 'let)) (vector? (second form)) (not (js/moves? env (second form)))
                (not-any? #(core-named env %) (take-nth 2 (rest (second form)))))
           (when-let [x (and (= 3 (count form)) (place (reduce (fn [e n] (assoc-in e [:locals (with-meta n nil)] {:k :server :id (gensym "let")})) env (mapcat js/bound-names (take-nth 2 (second form)))) (nth form 2)))]
